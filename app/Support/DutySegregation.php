@@ -54,6 +54,7 @@ class DutySegregation
         'shop_manager', 'shop_cashier',
         'econome', 'storekeeper', 'purchasing_manager',
         'finance_manager', 'accountant',
+        'rh_manager',
     ];
 
     /**

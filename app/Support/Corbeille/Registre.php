@@ -22,6 +22,7 @@ final class Registre
         'planning'     => 'Planning',
         'parametres'   => 'Paramètres',
         'personnel'    => 'Personnel & droits',
+        'rh'           => 'Ressources Humaines',
         'discussions'  => 'Discussions',
     ];
 
@@ -58,6 +59,10 @@ final class Registre
         'departments'                 => ['Département', 'personnel'],
         'permission_grants'           => ['Exception de droits', 'personnel'],
         'users'                       => ['Compte utilisateur', 'personnel'],
+        'hr_employees'                => ['Dossier salarié', 'rh'],
+        'hr_employment_periods'       => ['Période d\'emploi', 'rh'],
+        'hr_contracts'                => ['Contrat de travail', 'rh'],
+        'hr_documents'                => ['Pièce du dossier RH', 'rh'],
         'discussion_conversations'    => ['Conversation', 'discussions'],
     ];
 
@@ -73,8 +78,9 @@ final class Registre
         'room_images'               => ['path' => 'public'],
         'room_types'                => ['image_path' => 'public'],
         'expenses'                  => ['receipt_path' => 'public'],
-        // Le disque d'un bordereau est écrit sur sa ligne.
+        // Le disque d'un bordereau ou d'une pièce RH est écrit sur sa ligne.
         'goods_receipt_attachments' => ['path' => '@disk'],
+        'hr_documents'              => ['path' => '@disk'],
     ];
 
     /** Tables jamais photographiées : la corbeille elle-même. */
