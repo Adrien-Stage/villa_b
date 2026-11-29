@@ -75,10 +75,14 @@ test('seuls les rôles actifs non privilégiés s\'attribuent', function () {
 });
 
 test('les rôles retirés restent connus mais ne donnent aucun droit', function () {
-    foreach (['rh_manager', 'it_support'] as $retire) {
+    foreach (['it_support'] as $retire) {
         expect(RoleCatalog::find($retire)['statut'])->toBe(RoleCatalog::RETIRE)
             ->and(PermissionCatalog::forRole($retire))->toBe([]);
     }
+
+    $rh = RoleCatalog::find('rh_manager');
+    expect($rh['statut'])->toBe(RoleCatalog::ACTIF)
+        ->and($rh['is_assignable'])->toBeTrue();
 });
 
 test("il n'y a pas de caissier à l'hébergement : le rôle historique est celui du restaurant", function () {

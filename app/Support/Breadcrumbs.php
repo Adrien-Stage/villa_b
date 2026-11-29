@@ -83,6 +83,8 @@ class Breadcrumbs
         // Gestion & Administration
         'customers'                        => 'Clients',
         'users'                            => 'Utilisateurs & Équipes',
+        'rh.dossiers'                      => 'Dossiers salariés',
+        'rh.mon_dossier'                   => 'Mes infos RH',
         'droits'                           => 'Rôles & Droits',
         'interventions'                    => 'Interventions',
         'audit'                            => 'Journal d\'audit',

@@ -375,6 +375,14 @@ class PermissionCatalog
         'users.resetPassword',
         'users.resendWelcome',
         'users.toggleStatus',
+        'rh.dossiers.creer',
+        'rh.dossiers.modifier',
+        'rh.dossiers.supprimer',
+        'rh.dossiers.periodes.cloturer',
+        'rh.dossiers.periodes.ouvrir',
+        'rh.dossiers.contrats.creer',
+        'rh.dossiers.pieces.creer',
+        'rh.dossiers.pieces.supprimer',
         // Administration : rôles et droits de l'hôtel, interventions.
         'droits.apercu',
         'droits.exceptions.creer',
@@ -449,7 +457,7 @@ class PermissionCatalog
         'accountant', 'cashier', 'controller', 'econome', 'finance_manager', 'housekeeping_leader',
         'housekeeping_staff', 'housekeeping_supervisor', 'manager', 'purchasing_manager', 'reception', 'reception_chief',
         'restaurant_barman', 'restaurant_chief', 'restaurant_cook', 'restaurant_manager', 'restaurant_staff',
-        'shop_cashier', 'shop_manager', 'storekeeper', 'tech_manager', 'technician',
+        'rh_manager', 'shop_cashier', 'shop_manager', 'storekeeper', 'tech_manager', 'technician',
     ];
 
     /**
@@ -461,7 +469,7 @@ class PermissionCatalog
         'accountant', 'cashier', 'econome', 'finance_manager', 'housekeeping_leader',
         'housekeeping_staff', 'housekeeping_supervisor', 'manager', 'purchasing_manager', 'reception', 'reception_chief',
         'restaurant_barman', 'restaurant_chief', 'restaurant_cook', 'restaurant_manager', 'restaurant_staff',
-        'shop_cashier', 'shop_manager', 'storekeeper', 'tech_manager', 'technician',
+        'rh_manager', 'shop_cashier', 'shop_manager', 'storekeeper', 'tech_manager', 'technician',
     ];
 
     /** Ceux qui planifient le personnel : les chefs de service et la direction. */
@@ -778,8 +786,11 @@ class PermissionCatalog
             }
 
             // Le support diagnostique : il consulte, sans extraire de fichier
-            // ni écrire. Le terminal POS Réception reste strictement réservé à la réception.
-            if (self::estLecture($droit) && !str_ends_with($droit, '.export') && !str_starts_with($droit, 'reception.pos.')) {
+            // ni écrire. Le terminal POS Réception et les justificatifs RH
+            // confidentiels restent strictement protégés.
+            if (self::estLecture($droit) && !str_ends_with($droit, '.export')
+                && !str_starts_with($droit, 'reception.pos.')
+                && !str_starts_with($droit, 'rh.dossiers.pieces.')) {
                 $roles[] = RoleCatalog::SUPPORT;
             }
 
@@ -832,6 +843,7 @@ class PermissionCatalog
         'utilisateurs' => ['users'],
         'parametres' => ['settings'],
         'technique' => ['technique'],
+        'rh' => ['rh'],
     ];
 
     /** @return list<string> droits du module ; vide pour un module sans droit catalogué */
@@ -1450,6 +1462,20 @@ class PermissionCatalog
             'settings.regimes.creer' => ['manager'],
             'settings.regimes.modifier' => ['manager'],
             'settings.regimes.supprimer' => ['manager'],
+
+            // ── Ressources Humaines (Lot 1 : Dossier salarié & Portail salarié) ──
+            'rh.mon_dossier.voir' => self::TOUT_LE_PERSONNEL,
+            'rh.mon_dossier.pieces.voir' => self::TOUT_LE_PERSONNEL,
+            'rh.dossiers.voir' => ['controller', 'manager', 'rh_manager'],
+            'rh.dossiers.creer' => ['manager', 'rh_manager'],
+            'rh.dossiers.modifier' => ['manager', 'rh_manager'],
+            'rh.dossiers.supprimer' => ['manager', 'rh_manager'],
+            'rh.dossiers.periodes.cloturer' => ['manager', 'rh_manager'],
+            'rh.dossiers.periodes.ouvrir' => ['manager', 'rh_manager'],
+            'rh.dossiers.contrats.creer' => ['manager', 'rh_manager'],
+            'rh.dossiers.pieces.voir' => ['manager', 'rh_manager'],
+            'rh.dossiers.pieces.creer' => ['manager', 'rh_manager'],
+            'rh.dossiers.pieces.supprimer' => ['manager', 'rh_manager'],
 
             // ── Divers ──
             'test-popup.voir' => ['controller', 'manager'],

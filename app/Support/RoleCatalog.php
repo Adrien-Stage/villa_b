@@ -283,23 +283,23 @@ class RoleCatalog
                 'level' => null, 'statut' => self::ACTIF,
             ],
 
+            // ── Ressources Humaines (module « rh ») ──
+            [
+                'name' => 'Responsable RH',
+                'slug' => 'rh_manager',
+                'description' => 'Ressources humaines : dossiers salariés, périodes d\'emploi, contrats et justificatifs privés',
+                'module' => 'rh', 'icon' => 'users', 'sort_order' => 65, 'is_assignable' => true,
+                'level' => 3, 'statut' => self::ACTIF,
+            ],
+
             // ── Retirés ──
-            // Les ressources humaines deviennent une plateforme sœur de
-            // l'application ; l'administrateur appartient déjà au service
-            // informatique. Le rôle d'auditeur qualité est fusionné avec le
-            // contrôleur de gestion.
+            // L'administrateur appartient déjà au service informatique. Le rôle
+            // d'auditeur qualité est fusionné avec le contrôleur de gestion.
             [
                 'name' => 'Contrôleur Qualité & Audit',
                 'slug' => 'quality_auditor',
                 'description' => 'Retiré : fusionné avec le rôle Contrôleur de gestion',
                 'module' => 'qualite', 'icon' => 'award', 'sort_order' => 90, 'is_assignable' => false,
-                'level' => null, 'statut' => self::RETIRE,
-            ],
-            [
-                'name' => 'Responsable RH',
-                'slug' => 'rh_manager',
-                'description' => 'Retiré : les ressources humaines relèvent d\'une plateforme dédiée',
-                'module' => 'rh', 'icon' => 'users', 'sort_order' => 70, 'is_assignable' => false,
                 'level' => null, 'statut' => self::RETIRE,
             ],
             [

@@ -22,7 +22,7 @@ beforeEach(function () {
     $this->seed([\Database\Seeders\TenantSeeder::class, \Database\Seeders\RoomTypeSeeder::class, \Database\Seeders\RoomSeeder::class]);
     RoleCatalog::sync();
     activerModules(['hebergement', 'reservations', 'clients', 'restaurant', 'shop', 'housekeeping', 'economat',
-        'accounting', 'comptabilite', 'ledger', 'analytics', 'technique', 'discussions']);
+        'accounting', 'comptabilite', 'ledger', 'analytics', 'technique', 'rh', 'discussions']);
 });
 
 function controleur(): User
