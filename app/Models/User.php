@@ -74,6 +74,12 @@ class User extends Authenticatable
         return $this->belongsTo(Department::class);
     }
 
+    /** Dossier RH rattaché à ce compte utilisateur, lorsqu'il existe. */
+    public function hrEmployee(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(HrEmployee::class, 'user_id');
+    }
+
     /** Exception individuelle : régime horaire attribué à ce collaborateur. */
     public function workRegime(): BelongsTo
     {
