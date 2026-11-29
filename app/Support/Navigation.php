@@ -247,6 +247,26 @@ class Navigation
             ];
         }
 
+        // 5 ter. RESSOURCES HUMAINES (Lot 1 : Dossiers salariés & Portail Mes infos)
+        if (TenantModules::has('rh') && ($user->isAdmin() || $droits->allows($user, 'rh.dossiers.voir')
+            || $droits->allows($user, 'rh.mon_dossier.voir'))) {
+            $estGestionnaireRh = $user->isAdmin() || $droits->allows($user, 'rh.dossiers.voir');
+            $groups[] = [
+                'id'           => 'rh',
+                'title'        => $estGestionnaireRh ? 'Ressources Humaines' : 'Mon espace RH',
+                'subtitle'     => $estGestionnaireRh ? 'Dossiers salariés, contrats & pièces' : 'Mes infos, périodes & contrats',
+                'icon'         => 'id-card',
+                'color'        => 'purple',
+                'bg_gradient'  => 'from-purple-500 to-indigo-600',
+                'text_color'   => 'text-purple-600',
+                'bg_soft'      => 'bg-purple-50',
+                'border_color' => 'border-purple-100',
+                'url'          => self::premiereRoutePermise($user, [
+                    'rh.dossiers.index', 'rh.mon_dossier.show',
+                ]) ?? route('rh.mon_dossier.show'),
+            ];
+        }
+
         // 6. BOUTIQUE
         $peutVoirShop = TenantModules::has('shop') && (
             $user->isAdmin() || $user->exerce(['shop_manager', 'shop_cashier', 'manager',
@@ -511,7 +531,7 @@ class Navigation
     {
         $droits = app(PermissionResolver::class);
         $modules = ['housekeeping.' => 'housekeeping', 'restaurant.' => 'restaurant', 'shop.' => 'shop',
-            'technique.' => 'technique'];
+            'technique.' => 'technique', 'rh.' => 'rh'];
 
         foreach ($routes as $route) {
             if (!\Illuminate\Support\Facades\Route::has($route)) {
@@ -548,6 +568,10 @@ class Navigation
         }
 
         if ($linkRoute === 'technique.demandes.index' && $current === 'technique.demandes.create') {
+            return false;
+        }
+
+        if ($linkRoute === 'rh.dossiers.index' && $current === 'rh.dossiers.create') {
             return false;
         }
 
@@ -696,6 +720,10 @@ class Navigation
             return self::groupInfo('users');
         }
 
+        if (str_starts_with($routeName, 'rh.')) {
+            return self::groupInfo('rh');
+        }
+
         if (str_starts_with($routeName, 'shop.')) {
             return self::groupInfo('shop');
         }
@@ -795,6 +823,11 @@ class Navigation
                 'title'    => 'Utilisateurs',
                 'icon'     => 'user-cog',
                 'url'      => \Illuminate\Support\Facades\Route::has('users.index') ? route('users.index') : null,
+            ],
+            'rh' => [
+                'id'       => 'rh',
+                'title'    => 'Ressources Humaines',
+                'icon'     => 'id-card',
             ],
             'shop' => [
                 'id'       => 'shop',

@@ -28,6 +28,7 @@ final class RubriquesTuiles
             'economat' => $this->economat(),
             'achats' => $this->achats(),
             'technique' => $this->technique(),
+            'rh' => $this->rh(),
             'accounting' => $this->comptabilite(),
             'pilotage' => $this->droits->allows($this->utilisateur, 'pilotage.voir') ? [
                 ['pilotage.index', 'Indicateurs de gestion', 'gauge'],
@@ -272,6 +273,19 @@ final class RubriquesTuiles
             ['shop.orders.index', 'Commandes', 'shopping-cart'],
             ['shop.cash_register.index', 'Compta Boutique', 'calculator', $gestion],
             $this->demandes('shop'),
+        ];
+    }
+
+    private function rh(): array
+    {
+        if (! $this->module('rh')) {
+            return [];
+        }
+
+        return [
+            ['rh.dossiers.index', 'Dossiers salariés', 'users'],
+            ['rh.dossiers.create', 'Nouveau dossier', 'user-plus'],
+            ['rh.mon_dossier.show', 'Mes infos RH', 'id-card'],
         ];
     }
 }

@@ -23,7 +23,7 @@ class PermissionLabels
         'partners' => 'Partenaires et comptes dépôt',
         'housekeeping' => 'Housekeeping', 'restaurant' => 'Restaurant', 'shop' => 'Boutique',
         'economat' => 'Économat', 'technique' => 'Technique', 'accounting' => 'Comptabilité', 'achats' => 'Achats', 'pilotage' => 'Pilotage', 'analytics' => 'Analytique',
-        'editions' => 'Éditions', 'planning' => 'Planning', 'settings' => 'Paramètres', 'users' => 'Utilisateurs', 'droits' => 'Rôles & droits',
+        'editions' => 'Éditions', 'planning' => 'Planning', 'rh' => 'Ressources humaines', 'settings' => 'Paramètres', 'users' => 'Utilisateurs', 'droits' => 'Rôles & droits',
         'interventions' => 'Interventions', 'audit' => "Journal d'audit", 'support' => 'Support',
         'test-popup' => 'Divers',
     ];
@@ -45,6 +45,7 @@ class PermissionLabels
         'achats' => 'Achats',
         'economat' => 'Économat',
         'technique' => 'Technique',
+        'rh' => 'Ressources humaines',
         'comptabilite' => 'Comptabilité & finances',
         'commun' => 'Commun à tout le personnel',
         'administration' => 'Administration',
@@ -132,6 +133,9 @@ class PermissionLabels
         'economat.control' => 'economat',
 
         'technique' => 'technique',
+
+        'rh.mon_dossier' => 'commun',
+        'rh' => 'rh',
 
         'accounting' => 'comptabilite',
         'rooms.cost_sheets' => 'comptabilite',
@@ -631,6 +635,20 @@ class PermissionLabels
         'users.resetPassword' => ['Personnel', 'Réinitialiser un mot de passe'],
         'users.resendWelcome' => ['Personnel', 'Renvoyer les identifiants d\'accès'],
         'users.toggleStatus' => ['Personnel', 'Activer ou désactiver un compte'],
+
+        // ── Ressources Humaines ──
+        'rh.mon_dossier.voir' => ['Portail salarié — Mes infos', 'Consulter mon dossier'],
+        'rh.mon_dossier.pieces.voir' => ['Portail salarié — Mes infos', 'Télécharger mes pièces'],
+        'rh.dossiers.voir' => ['Dossiers salariés', 'Consulter'],
+        'rh.dossiers.creer' => ['Dossiers salariés', 'Créer un dossier'],
+        'rh.dossiers.modifier' => ['Dossiers salariés', 'Modifier un dossier'],
+        'rh.dossiers.supprimer' => ['Dossiers salariés', 'Supprimer un dossier'],
+        'rh.dossiers.periodes.cloturer' => ['Périodes d\'emploi', 'Enregistrer une sortie'],
+        'rh.dossiers.periodes.ouvrir' => ['Périodes d\'emploi', 'Ouvrir une nouvelle période'],
+        'rh.dossiers.contrats.creer' => ['Contrats de travail', 'Enregistrer un contrat'],
+        'rh.dossiers.pieces.voir' => ['Pièces justificatives RH', 'Consulter et télécharger'],
+        'rh.dossiers.pieces.creer' => ['Pièces justificatives RH', 'Déposer ou remplacer'],
+        'rh.dossiers.pieces.supprimer' => ['Pièces justificatives RH', 'Supprimer une pièce'],
 
         // ── Divers ──
         'test-popup.voir' => ['Fenêtre de test', 'Consulter'],

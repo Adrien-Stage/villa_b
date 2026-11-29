@@ -1508,6 +1508,7 @@
   "restaurant_cook",
   "restaurant_manager",
   "restaurant_staff",
+  "rh_manager",
   "shop_cashier",
   "shop_manager",
   "storekeeper",
@@ -1534,6 +1535,7 @@
   "restaurant_cook",
   "restaurant_manager",
   "restaurant_staff",
+  "rh_manager",
   "shop_cashier",
   "shop_manager",
   "storekeeper",
@@ -1559,6 +1561,7 @@
   "restaurant_cook",
   "restaurant_manager",
   "restaurant_staff",
+  "rh_manager",
   "shop_cashier",
   "shop_manager",
   "storekeeper",
@@ -1585,6 +1588,7 @@
   "restaurant_cook",
   "restaurant_manager",
   "restaurant_staff",
+  "rh_manager",
   "shop_cashier",
   "shop_manager",
   "storekeeper",
@@ -1610,6 +1614,7 @@
   "restaurant_cook",
   "restaurant_manager",
   "restaurant_staff",
+  "rh_manager",
   "shop_cashier",
   "shop_manager",
   "storekeeper",
@@ -1636,6 +1641,7 @@
   "restaurant_cook",
   "restaurant_manager",
   "restaurant_staff",
+  "rh_manager",
   "shop_cashier",
   "shop_manager",
   "storekeeper",
@@ -1662,6 +1668,7 @@
   "restaurant_cook",
   "restaurant_manager",
   "restaurant_staff",
+  "rh_manager",
   "shop_cashier",
   "shop_manager",
   "storekeeper",
@@ -2026,6 +2033,7 @@
   "restaurant_cook",
   "restaurant_manager",
   "restaurant_staff",
+  "rh_manager",
   "shop_cashier",
   "shop_manager",
   "storekeeper",
@@ -2681,6 +2689,121 @@
   "restaurant_chief",
   "restaurant_cook"
  ],
+ "rh.dossiers.contrats.store": [
+  "manager",
+  "rh_manager"
+ ],
+ "rh.dossiers.create": [
+  "manager",
+  "rh_manager"
+ ],
+ "rh.dossiers.destroy": [
+  "manager",
+  "rh_manager"
+ ],
+ "rh.dossiers.edit": [
+  "manager",
+  "rh_manager"
+ ],
+ "rh.dossiers.index": [
+  "admin",
+  "controller",
+  "finance_manager",
+  "manager",
+  "rh_manager",
+  "support"
+ ],
+ "rh.dossiers.periodes.cloturer": [
+  "manager",
+  "rh_manager"
+ ],
+ "rh.dossiers.periodes.ouvrir": [
+  "manager",
+  "rh_manager"
+ ],
+ "rh.dossiers.pieces.destroy": [
+  "manager",
+  "rh_manager"
+ ],
+ "rh.dossiers.pieces.show": [
+  "admin",
+  "manager",
+  "rh_manager"
+ ],
+ "rh.dossiers.pieces.store": [
+  "manager",
+  "rh_manager"
+ ],
+ "rh.dossiers.show": [
+  "admin",
+  "controller",
+  "finance_manager",
+  "manager",
+  "rh_manager",
+  "support"
+ ],
+ "rh.dossiers.store": [
+  "manager",
+  "rh_manager"
+ ],
+ "rh.dossiers.update": [
+  "manager",
+  "rh_manager"
+ ],
+ "rh.mon_dossier.pieces.show": [
+  "accountant",
+  "admin",
+  "cashier",
+  "controller",
+  "econome",
+  "finance_manager",
+  "housekeeping_leader",
+  "housekeeping_staff",
+  "housekeeping_supervisor",
+  "manager",
+  "purchasing_manager",
+  "reception",
+  "reception_chief",
+  "restaurant_barman",
+  "restaurant_chief",
+  "restaurant_cook",
+  "restaurant_manager",
+  "restaurant_staff",
+  "rh_manager",
+  "shop_cashier",
+  "shop_manager",
+  "storekeeper",
+  "support",
+  "tech_manager",
+  "technician"
+ ],
+ "rh.mon_dossier.show": [
+  "accountant",
+  "admin",
+  "cashier",
+  "controller",
+  "econome",
+  "finance_manager",
+  "housekeeping_leader",
+  "housekeeping_staff",
+  "housekeeping_supervisor",
+  "manager",
+  "purchasing_manager",
+  "reception",
+  "reception_chief",
+  "restaurant_barman",
+  "restaurant_chief",
+  "restaurant_cook",
+  "restaurant_manager",
+  "restaurant_staff",
+  "rh_manager",
+  "shop_cashier",
+  "shop_manager",
+  "storekeeper",
+  "support",
+  "tech_manager",
+  "technician"
+ ],
  "rooms.cost_sheets.assumptions": [
   "accountant",
   "finance_manager",
@@ -3165,6 +3288,7 @@
   "restaurant_cook",
   "restaurant_manager",
   "restaurant_staff",
+  "rh_manager",
   "shop_cashier",
   "shop_manager",
   "storekeeper",
@@ -3194,6 +3318,7 @@
   "restaurant_cook",
   "restaurant_manager",
   "restaurant_staff",
+  "rh_manager",
   "shop_cashier",
   "shop_manager",
   "storekeeper",
@@ -3219,6 +3344,7 @@
   "restaurant_cook",
   "restaurant_manager",
   "restaurant_staff",
+  "rh_manager",
   "shop_cashier",
   "shop_manager",
   "storekeeper",
@@ -3250,6 +3376,7 @@
   "restaurant_cook",
   "restaurant_manager",
   "restaurant_staff",
+  "rh_manager",
   "shop_cashier",
   "shop_manager",
   "storekeeper",
@@ -3275,6 +3402,7 @@
   "restaurant_cook",
   "restaurant_manager",
   "restaurant_staff",
+  "rh_manager",
   "shop_cashier",
   "shop_manager",
   "storekeeper",
@@ -3305,6 +3433,7 @@
   "restaurant_cook",
   "restaurant_manager",
   "restaurant_staff",
+  "rh_manager",
   "shop_cashier",
   "shop_manager",
   "storekeeper",
@@ -3335,6 +3464,7 @@
   "restaurant_cook",
   "restaurant_manager",
   "restaurant_staff",
+  "rh_manager",
   "shop_cashier",
   "shop_manager",
   "storekeeper",

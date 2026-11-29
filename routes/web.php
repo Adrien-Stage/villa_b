@@ -854,6 +854,42 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->whereNumber('quart')->name('settings.quarts.destroy');
     });
 
+    // --- RESSOURCES HUMAINES (Lot 1 : Dossier salarié & Portail « Mes infos ») ---
+    Route::prefix('rh')->name('rh.')->middleware(['permission', 'module:rh'])->group(function () {
+        Route::get('/mon-dossier', [App\Http\Controllers\Rh\EmployeePortalController::class, 'show'])
+            ->name('mon_dossier.show');
+        Route::get('/mon-dossier/pieces/{document}', [App\Http\Controllers\Rh\EmployeePortalController::class, 'downloadDocument'])
+            ->whereNumber('document')->name('mon_dossier.pieces.show');
+
+        Route::get('/dossiers', [App\Http\Controllers\Rh\EmployeeController::class, 'index'])->name('dossiers.index');
+        Route::get('/dossiers/nouveau', [App\Http\Controllers\Rh\EmployeeController::class, 'create'])
+            ->name('dossiers.create');
+        Route::post('/dossiers', [App\Http\Controllers\Rh\EmployeeController::class, 'store'])->name('dossiers.store');
+        Route::get('/dossiers/{employe}', [App\Http\Controllers\Rh\EmployeeController::class, 'show'])
+            ->whereNumber('employe')->name('dossiers.show');
+        Route::get('/dossiers/{employe}/modifier', [App\Http\Controllers\Rh\EmployeeController::class, 'edit'])
+            ->whereNumber('employe')->name('dossiers.edit');
+        Route::put('/dossiers/{employe}', [App\Http\Controllers\Rh\EmployeeController::class, 'update'])
+            ->whereNumber('employe')->name('dossiers.update');
+        Route::delete('/dossiers/{employe}', [App\Http\Controllers\Rh\EmployeeController::class, 'destroy'])
+            ->whereNumber('employe')->name('dossiers.destroy');
+
+        Route::post('/dossiers/{employe}/periodes/cloturer', [App\Http\Controllers\Rh\EmployeeController::class, 'closePeriod'])
+            ->whereNumber('employe')->name('dossiers.periodes.cloturer');
+        Route::post('/dossiers/{employe}/periodes/ouvrir', [App\Http\Controllers\Rh\EmployeeController::class, 'reopenPeriod'])
+            ->whereNumber('employe')->name('dossiers.periodes.ouvrir');
+
+        Route::post('/dossiers/{employe}/contrats', [App\Http\Controllers\Rh\EmployeeController::class, 'storeContract'])
+            ->whereNumber('employe')->name('dossiers.contrats.store');
+
+        Route::post('/dossiers/{employe}/pieces', [App\Http\Controllers\Rh\EmployeeController::class, 'storeDocument'])
+            ->whereNumber('employe')->name('dossiers.pieces.store');
+        Route::get('/dossiers/{employe}/pieces/{document}', [App\Http\Controllers\Rh\EmployeeController::class, 'downloadDocument'])
+            ->whereNumber(['employe', 'document'])->name('dossiers.pieces.show');
+        Route::delete('/dossiers/{employe}/pieces/{document}', [App\Http\Controllers\Rh\EmployeeController::class, 'destroyDocument'])
+            ->whereNumber(['employe', 'document'])->name('dossiers.pieces.destroy');
+    });
+
     // --- UTILISATEURS (staff) ---
     Route::prefix('users')->name('users.')->middleware('permission')->group(function () {
         Route::get('/', [UserManagementController::class, 'index'])->name('index');
