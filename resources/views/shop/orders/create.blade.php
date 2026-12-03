@@ -333,6 +333,56 @@ document.addEventListener('alpine:init', () => {
             selectedBookingId: '{{ old('booking_id', '') }}',
             selectedCustomerId: '{{ old('customer_id', '') }}',
 
+            init() {
+                window.WetchahWorkResume?.registerAdapter('shopSaleTerminal', {
+                    capture: () => {
+                        if (
+                            this.cart.length === 0
+                            && !this.amountReceivedInput
+                            && this.paymentMethod === 'cash'
+                            && !this.selectedBookingId
+                            && !this.selectedCustomerId
+                        ) {
+                            return null;
+                        }
+                        return {
+                            cart: this.cart.map((i) => ({ product_id: i.product_id, quantity: i.quantity })),
+                            amountReceivedInput: this.amountReceivedInput,
+                            paymentMethod: this.paymentMethod,
+                            selectedBookingId: this.selectedBookingId,
+                            selectedCustomerId: this.selectedCustomerId,
+                        };
+                    },
+                    restore: (saved) => {
+                        if (!saved || !Array.isArray(saved.cart)) return false;
+                        const restoredCart = saved.cart.map((entry) => {
+                            const product = this.products.find((p) => p.id == entry.product_id);
+                            if (!product) return null;
+                            const qty = Math.max(1, Math.min(product.stock_quantity, parseInt(entry.quantity || 1, 10) || 1));
+                            return {
+                                product_id: product.id,
+                                name: product.name,
+                                price: product.price,
+                                quantity: qty,
+                                max_stock: product.stock_quantity,
+                            };
+                        }).filter(Boolean);
+
+                        const changed = restoredCart.length > 0 || Boolean(saved.amountReceivedInput);
+                        if (restoredCart.length > 0) this.cart = restoredCart;
+                        if (saved.amountReceivedInput !== undefined) this.amountReceivedInput = saved.amountReceivedInput;
+                        if (saved.paymentMethod) this.paymentMethod = saved.paymentMethod;
+                        if (saved.selectedBookingId !== undefined) this.selectedBookingId = saved.selectedBookingId;
+                        if (saved.selectedCustomerId !== undefined) this.selectedCustomerId = saved.selectedCustomerId;
+
+                        this.$nextTick(() => {
+                            if (window.refreshLucideIcons) window.refreshLucideIcons();
+                        });
+                        return changed;
+                    },
+                });
+            },
+
             get filteredProducts() {
                 const term = this.productSearch.trim().toLowerCase();
                 if (!term) return this.products;
@@ -387,6 +437,7 @@ document.addEventListener('alpine:init', () => {
                     if (existing.quantity < product.stock_quantity) {
                         existing.quantity++;
                     }
+                    window.WetchahWorkResume?.notifyDirty();
                     return;
                 }
                 this.cart.push({
@@ -396,6 +447,7 @@ document.addEventListener('alpine:init', () => {
                     quantity: 1,
                     max_stock: product.stock_quantity,
                 });
+                window.WetchahWorkResume?.notifyDirty();
                 this.$nextTick(() => {
                     if (window.refreshLucideIcons) window.refreshLucideIcons();
                 });
@@ -405,6 +457,7 @@ document.addEventListener('alpine:init', () => {
                 const line = this.cart[index];
                 if (line && line.quantity < line.max_stock) {
                     line.quantity++;
+                    window.WetchahWorkResume?.notifyDirty();
                 }
             },
 
@@ -413,6 +466,7 @@ document.addEventListener('alpine:init', () => {
                 if (!line) return;
                 if (line.quantity > 1) {
                     line.quantity--;
+                    window.WetchahWorkResume?.notifyDirty();
                 } else {
                     this.removeLine(index);
                 }
@@ -429,15 +483,18 @@ document.addEventListener('alpine:init', () => {
                 } else {
                     line.quantity = parsed;
                 }
+                window.WetchahWorkResume?.notifyDirty();
             },
 
             removeLine(index) {
                 this.cart.splice(index, 1);
+                window.WetchahWorkResume?.notifyDirty();
             },
 
             clearCart() {
                 this.cart = [];
                 this.amountReceivedInput = '';
+                window.WetchahWorkResume?.notifyDirty();
             },
 
             formatPrice(cents) {

@@ -39,6 +39,10 @@
         expiring = true;
         clearInterval(intervalId);
 
+        const resumeUrl = window.WetchahWorkResume
+            ? window.WetchahWorkResume.prepareStandby()
+            : (window.location.pathname + window.location.search + window.location.hash);
+
         try {
             localStorage.removeItem(STORAGE_KEY);
         } catch (e) {}
@@ -57,6 +61,7 @@
                 _token: CSRF_TOKEN,
                 force: '1',
                 inactivity: '1',
+                resume_url: resumeUrl,
             }),
         })
             .catch(() => null)

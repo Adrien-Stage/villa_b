@@ -49,6 +49,10 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping();
     })
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->encryptCookies(except: [
+            \App\Support\WorkResume::RESET_COOKIE,
+        ]);
+
         $middleware->web(append: [
             // Paramètres : réponses en JSON pour la barre « Enregistrer » unique.
             \App\Http\Middleware\EnregistrementUnifie::class,
@@ -70,5 +74,24 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $exceptions->respond(function (\Symfony\Component\HttpFoundation\Response $response, \Throwable $exception, \Illuminate\Http\Request $request) {
+            if ($response->getStatusCode() === 419 && ! $request->is('login', 'logout', 'veille')) {
+                $resumeUrl = \App\Support\WorkResume::resolveFromRequest($request);
+                if ($request->hasSession() && $resumeUrl) {
+                    $request->session()->put('url.intended', $resumeUrl);
+                }
+
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'message' => 'Votre session a expiré. Veuillez vous reconnecter.',
+                        'redirect' => route('login', ['expired' => 'inactivity']),
+                    ], 419);
+                }
+
+                return redirect()->route('login', ['expired' => 'inactivity'])
+                    ->with('veille', true);
+            }
+
+            return $response;
+        });
     })->create();

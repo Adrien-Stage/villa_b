@@ -16,6 +16,11 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    @auth
+    <meta name="wetchah-auth-user" content="{{ Auth::id() }}">
+    <meta name="wetchah-flash-success" content="{{ session('success') ? '1' : '0' }}">
+    <meta name="wetchah-validation-errors" content="{{ ($errors ?? null)?->any() ? '1' : '0' }}">
+    @endauth
     <title>@yield('title', 'Mode POS Réception — ' . $tenantName)</title>
     @include('partials.pwa-head')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
