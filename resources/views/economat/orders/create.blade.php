@@ -237,18 +237,29 @@
                                         x-text="formatMoney(item.price) + ' F'"></span>
                                 </div>
                             </div>
-                            <div class="flex items-center gap-1 shrink-0">
+                            <div class="flex items-center gap-1.5 shrink-0">
                                 <button type="button" @click="ouvrirComparateur(item.id)"
-                                    class="p-1.5 rounded-md bg-white border border-secondary/30 hover:bg-secondary/10
-                                        text-primary/60 hover:text-primary transition-colors"
+                                    class="inline-flex h-7 w-7 items-center justify-center rounded-md bg-white border border-secondary/35
+                                        hover:bg-accent/30 hover:border-primary/40 text-primary/75 hover:text-primary
+                                        transition-colors cursor-pointer"
+                                    aria-label="Comparer les prix d'autres fournisseurs pour cet article"
                                     title="Comparer les prix d'autres fournisseurs pour cet article">
-                                    <i data-lucide="git-compare" class="w-3.5 h-3.5"></i>
+                                    <svg class="w-3.5 h-3.5 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2"
+                                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/>
+                                        <path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/>
+                                    </svg>
                                 </button>
                                 <button type="button" @click="addFromCatalog(item)"
-                                    class="p-1.5 rounded-md bg-white border border-secondary/30 hover:bg-primary
-                                        hover:text-white text-primary/70 transition-colors shadow-2xs"
+                                    class="inline-flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 border border-primary/25
+                                        hover:bg-primary hover:border-primary hover:text-white text-primary
+                                        transition-colors shadow-2xs cursor-pointer"
+                                    aria-label="Ajouter à la commande"
                                     title="Ajouter à la commande">
-                                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                                    <svg class="w-3.5 h-3.5 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2.2"
+                                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M5 12h14"/><path d="M12 5v14"/>
+                                    </svg>
                                 </button>
                             </div>
                         </div>
@@ -740,6 +751,17 @@
                         this.addFromCatalog(this.supplierItems[0]);
                     }
                 }
+                this.refreshIcons();
+            },
+
+            refreshIcons() {
+                this.$nextTick(() => {
+                    if (window.refreshLucideIcons) {
+                        window.refreshLucideIcons();
+                    } else if (window.lucide) {
+                        window.lucide.createIcons();
+                    }
+                });
             },
 
             addFromCatalog(item) {
@@ -776,6 +798,7 @@
 
             removeLine(idx) {
                 this.lines.splice(idx, 1);
+                this.refreshIcons();
             },
 
             // Le tarif du fournisseur du bon, sinon le dernier prix payé.
@@ -817,9 +840,7 @@
                 if (this.comparatorItemId) {
                     this.chargerComparateur(this.comparatorItemId);
                 }
-                this.$nextTick(() => {
-                    if (window.lucide) window.lucide.createIcons();
-                });
+                this.refreshIcons();
             },
 
             ouvrirComparateurPourLigne(line, idx) {
@@ -857,9 +878,7 @@
                     console.error("Erreur chargement comparateur:", err);
                 } finally {
                     this.comparatorLoading = false;
-                    this.$nextTick(() => {
-                        if (window.lucide) window.lucide.createIcons();
-                    });
+                    this.refreshIcons();
                 }
             },
 
@@ -908,7 +927,7 @@
 
             scrollLinesToBottom() {
                 this.$nextTick(() => {
-                    if (window.lucide) window.lucide.createIcons();
+                    this.refreshIcons();
                     if (this.$refs.linesBody) {
                         this.$refs.linesBody.scrollTop = this.$refs.linesBody.scrollHeight;
                     }
@@ -932,6 +951,8 @@
                     this.onSupplierChange();
                 } else if (initialItemId) {
                     this.ouvrirComparateur(initialItemId);
+                } else {
+                    this.refreshIcons();
                 }
             }
         };
