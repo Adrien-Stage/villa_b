@@ -255,7 +255,7 @@ final class RubriquesTuiles
             ['accounting.index', 'Comptabilité', 'wallet', $this->utilisateur->hasModuleAccess('comptabilite')],
             ['accounting.ledger.index', 'Grand livre', 'book-open', $this->module('ledger')],
             ['economat.requisitions.index', 'Mes demandes', 'inbox', $this->demandesDans('accounting')],
-            ['rooms.cost_sheets.index', 'Fiches techniques', 'calculator', $this->pour('accountant', 'admin', 'controller')],
+            ['rooms.cost_sheets.index', 'Fiches techniques', 'calculator', $this->pour('admin', 'controller')],
         ];
     }
 
