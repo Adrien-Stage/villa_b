@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
+use App\Models\CashRegisterSession;
 use App\Models\Customer;
 use App\Models\FolioItem;
 use App\Models\ShopOrder;
@@ -10,8 +11,11 @@ use App\Models\ShopOrderItem;
 use App\Models\ShopProduct;
 use App\Enums\BookingStatus;
 use App\Notifications\ShopProductLowStock;
+use App\Services\CashRegisterCircuit;
 use App\Services\CheckOutService;
 use App\Services\Notifier;
+use App\Support\CashClosurePolicy;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -98,12 +102,11 @@ class ShopOrderController extends Controller
 
     public function create(): View|\Illuminate\Http\RedirectResponse
     {
-        $activeSession = \App\Models\CashRegisterSession::where('user_id', auth()->id())
-            ->whereNull('closed_at')
-            ->first();
-
-        if (! $activeSession) {
-            return redirect()->route('shop.cash_register.open')->with('warning', 'Vous devez ouvrir votre caisse avant de pouvoir enregistrer une vente.');
+        $activeSession = $this->resolveOpenShopSession(
+            'Vous devez ouvrir votre caisse avant de pouvoir enregistrer une vente.'
+        );
+        if ($activeSession instanceof RedirectResponse) {
+            return $activeSession;
         }
 
         $products = ShopProduct::query()
@@ -224,12 +227,9 @@ class ShopOrderController extends Controller
             }
         }
 
-        $activeSession = \App\Models\CashRegisterSession::where('user_id', auth()->id())
-            ->whereNull('closed_at')
-            ->first();
-
-        if (! $activeSession) {
-            return redirect()->route('shop.cash_register.open')->with('warning', 'Vous devez ouvrir votre caisse.');
+        $activeSession = $this->resolveOpenShopSession('Vous devez ouvrir votre caisse.');
+        if ($activeSession instanceof RedirectResponse) {
+            return $activeSession;
         }
 
         // Produits passés sous leur seuil de réassort par cette vente ; rempli
@@ -407,13 +407,12 @@ class ShopOrderController extends Controller
             return back()->with('info', 'Commande déjà payée');
         }
 
-        $activeSession = \App\Models\CashRegisterSession::where('user_id', auth()->id())
-            
-            ->whereNull('closed_at')
-            ->first();
-
-        if (!$activeSession) {
-            return back()->with('warning', 'Veuillez ouvrir votre caisse pour encaisser.');
+        $activeSession = $this->resolveOpenShopSession(
+            'Veuillez ouvrir votre caisse pour encaisser.',
+            redirectBack: true
+        );
+        if ($activeSession instanceof RedirectResponse) {
+            return $activeSession;
         }
 
         $order->update([
@@ -481,5 +480,30 @@ class ShopOrderController extends Controller
         return view('shop.orders.receipt', [
             'order' => $order,
         ]);
+    }
+
+    private function resolveOpenShopSession(string $missingMessage, bool $redirectBack = false): CashRegisterSession|RedirectResponse
+    {
+        $circuit = app(CashRegisterCircuit::class);
+        $user = auth()->user();
+
+        if ($open = $circuit->ouverte($user, 'shop')) {
+            return $open;
+        }
+
+        $pending = $circuit->enCours($user, 'shop');
+        if ($pending && $pending->isPendingReview()) {
+            $message = 'Votre dernier comptage attend le contrôle de '
+                . CashClosurePolicy::witnessLabel()
+                . ' : vous ouvrirez une nouvelle caisse ensuite.';
+
+            return $redirectBack
+                ? back()->with('warning', $message)
+                : redirect()->route('shop.orders.index')->with('warning', $message);
+        }
+
+        return $redirectBack
+            ? back()->with('warning', $missingMessage)
+            : redirect()->route('shop.cash_register.open')->with('warning', $missingMessage);
     }
 }
