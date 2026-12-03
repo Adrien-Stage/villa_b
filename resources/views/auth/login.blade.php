@@ -1398,6 +1398,8 @@
 
             <form id="login-form" class="login-form" method="POST" action="{{ route('login') }}">
                 @csrf
+                <input type="hidden" id="standby-user-id" name="standby_user_id" value="{{ old('standby_user_id') }}">
+                <input type="hidden" id="standby-resume-url" name="standby_resume_url" value="{{ old('standby_resume_url') }}">
 
                 <div class="field">
                     <label for="email">Adresse email</label>
@@ -1684,6 +1686,44 @@
                 pressedOutside = false;
             });
         }
+    }
+
+    // Reprise après veille vs réinitialisation complète après déconnexion volontaire
+    const resetCleared = window.WetchahWorkResume?.consumeResetCookie
+        ? window.WetchahWorkResume.consumeResetCookie()
+        : (() => {
+            const match = document.cookie.match(/(?:^|;\s*)wetchah_work_reset=([^;]*)/);
+            if (!match) return false;
+            const uid = decodeURIComponent(match[1] || '');
+            try {
+                if (!uid || uid === '0') {
+                    Object.keys(localStorage).filter((k) => k.startsWith('wetchah:work:')).forEach((k) => localStorage.removeItem(k));
+                } else {
+                    localStorage.removeItem('wetchah:work:drafts:' + uid);
+                    localStorage.removeItem('wetchah:work:pending-submit:' + uid);
+                    localStorage.removeItem('wetchah:work:last-page:' + uid);
+                    const rawLast = localStorage.getItem('wetchah:work:pending-standby-last');
+                    const parsedLast = rawLast ? JSON.parse(rawLast) : null;
+                    if (!parsedLast || String(parsedLast.userId) === uid) {
+                        localStorage.removeItem('wetchah:work:pending-standby-last');
+                    }
+                }
+            } catch (e) {}
+            document.cookie = 'wetchah_work_reset=; Max-Age=0; path=/; SameSite=Lax';
+            return true;
+        })();
+
+    const standbyUserInput = document.getElementById('standby-user-id');
+    const standbyUrlInput = document.getElementById('standby-resume-url');
+    if (!resetCleared && standbyUserInput && standbyUrlInput && !standbyUserInput.value && !standbyUrlInput.value) {
+        try {
+            const rawPending = localStorage.getItem('wetchah:work:pending-standby-last');
+            const pending = rawPending ? JSON.parse(rawPending) : null;
+            if (pending && pending.userId && pending.url) {
+                standbyUserInput.value = String(pending.userId);
+                standbyUrlInput.value = String(pending.url);
+            }
+        } catch (e) {}
     }
 })();
 </script>
