@@ -251,3 +251,78 @@ test('l Historique des ventes intègre live-search, filtre par texte, statut, mo
         ->assertRedirect(route('shop.orders.index'))
         ->assertSessionHasErrors('date_to');
 });
+
+test('la sidebar boutique met Vente en tete, Articles avant Demandes et la tuile atterrit sur Vente', function () {
+    $shopManager = createShopUser('shop_manager');
+    $this->actingAs($shopManager);
+
+    $tabs = collect(Navigation::getGroupTabs('shop'));
+    expect($tabs->pluck('route')->all())->toBe([
+        'shop.orders.create',
+        'shop.orders.index',
+        'shop.cash_register.index',
+        'shop.products.index',
+        'economat.requisitions.index',
+    ]);
+
+    $shopGroup = collect(Navigation::getLauncherGroups())->firstWhere('id', 'shop');
+    expect($shopGroup['url'])->toBe(route('shop.orders.create'));
+
+    $cashier = createShopUser('shop_cashier');
+    $this->actingAs($cashier);
+    $cashierGroup = collect(Navigation::getLauncherGroups())->firstWhere('id', 'shop');
+    expect($cashierGroup['url'])->toBe(route('shop.orders.create'));
+
+    $readOnlyManager = createShopUser('manager');
+    $this->actingAs($readOnlyManager);
+    $managerGroup = collect(Navigation::getLauncherGroups())->firstWhere('id', 'shop');
+    expect($managerGroup['url'])->toBe(route('shop.orders.index'));
+});
+
+test('Historique masque les boutons de caisse et un comptage en attente bloque vente et alerte deconnexion', function () {
+    $shopManager = createShopUser('shop_manager');
+
+    // Sans caisse ouverte : ni Ouvrir la caisse, ni Fermer dans Historique
+    $this->actingAs($shopManager)->get(route('shop.orders.index'))
+        ->assertOk()
+        ->assertDontSee('Ouvrir la caisse')
+        ->assertDontSee(route('shop.cash_register.close'), false);
+
+    // Ouverture de caisse -> atterrit sur la Page vente
+    $this->actingAs($shopManager)
+        ->post(route('shop.cash_register.open.store'), ['opening_amount' => 10000])
+        ->assertRedirect(route('shop.orders.create'));
+
+    // Même caisse ouverte, Historique n'affiche pas Fermer
+    $this->actingAs($shopManager)->get(route('shop.orders.index'))
+        ->assertOk()
+        ->assertDontSee('Ouvrir la caisse')
+        ->assertDontSee(route('shop.cash_register.close'), false);
+
+    // Fermeture/comptage de caisse -> status = pending_review, closed_at = null
+    $this->actingAs($shopManager)
+        ->post(route('shop.cash_register.close.store'), [
+            'actual_closing_amount' => 10000,
+            'closing_notes' => 'Fin de service',
+        ])
+        ->assertRedirect(route('shop.orders.index'));
+
+    $session = CashRegisterSession::where('user_id', $shopManager->id)->firstOrFail();
+    expect($session->status)->toBe('pending_review')
+        ->and($session->closed_at)->toBeNull();
+
+    // Plus de bouton Fermer dans Historique, et accès à Vente refusé tant que non contresigné
+    $this->actingAs($shopManager)->get(route('shop.orders.index'))
+        ->assertOk()
+        ->assertDontSee(route('shop.cash_register.close'), false)
+        ->assertDontSee('Ouvrir la caisse');
+
+    $this->actingAs($shopManager)->get(route('shop.orders.create'))
+        ->assertRedirect(route('shop.orders.index'))
+        ->assertSessionHas('warning');
+
+    // La déconnexion ne propose plus "fermer la caisse" après le comptage
+    $this->actingAs($shopManager)
+        ->post(route('logout'))
+        ->assertSessionMissing('confirm_logout_caisse_open');
+});

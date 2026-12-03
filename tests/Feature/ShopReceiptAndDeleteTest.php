@@ -104,10 +104,10 @@ test("le manager consulte une commande sans les boutons d'encaissement ni d'ouve
     $manager->roles()->sync(Role::where('slug', 'manager')->pluck('id'));
 
     $this->actingAs($manager)->get(route('shop.orders.show', $commande))->assertOk()->assertDontSee('Marquer payée');
-    $this->actingAs($manager)->get(route('shop.orders.index'))->assertOk()->assertDontSee('Ouvrir la caisse');
+    $this->actingAs($manager)->get(route('shop.orders.index'))->assertOk()->assertDontSee('Ouvrir la caisse')->assertDontSee('Nouvelle vente');
 
     $this->actingAs($gerant)->get(route('shop.orders.show', $commande))->assertSee('Marquer payée');
-    $this->actingAs($gerant)->get(route('shop.orders.index'))->assertSee('Ouvrir la caisse');
+    $this->actingAs($gerant)->get(route('shop.orders.index'))->assertOk()->assertDontSee('Ouvrir la caisse')->assertSee('Nouvelle vente');
 });
 
 test("rembourser une vente portée sur une chambre la retire du folio du séjour", function () {

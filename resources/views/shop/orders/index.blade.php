@@ -5,9 +5,6 @@
 @section('content')
 <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
     @php
-        $hasActiveSession = \App\Models\CashRegisterSession::where('user_id', auth()->id())
-            ->whereNull('closed_at')
-            ->exists();
         $methodLabels = [
             'cash'         => 'Espèces',
             'mobile_money' => 'Mobile Money',
@@ -24,27 +21,13 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5">
-            @undroit('shop.cash_register.open.creer', 'shop.cash_register.close.creer', 'shop.orders.creer')
-                @if(!$hasActiveSession)
-                    <a href="{{ route('shop.cash_register.open') }}"
-                       class="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-emerald-700">
-                        <i data-lucide="lock-open" class="h-4 w-4" aria-hidden="true"></i>
-                        Ouvrir la caisse
-                    </a>
-                @else
-                    <a href="{{ route('shop.cash_register.close') }}"
-                       class="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-700 transition-colors hover:bg-red-100"
-                       title="Fermer la caisse">
-                        <i data-lucide="lock" class="h-4 w-4" aria-hidden="true"></i>
-                        Fermer
-                    </a>
-                    <a href="{{ route('shop.orders.create') }}"
-                       class="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-primary/90">
-                        <i data-lucide="shopping-cart" class="h-4 w-4" aria-hidden="true"></i>
-                        Nouvelle vente
-                    </a>
-                @endif
-            @endundroit
+            @droit('shop.orders.creer')
+                <a href="{{ route('shop.orders.create') }}"
+                   class="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-primary/90">
+                    <i data-lucide="shopping-cart" class="h-4 w-4" aria-hidden="true"></i>
+                    Nouvelle vente
+                </a>
+            @enddroit
         </div>
     </div>
 
