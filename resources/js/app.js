@@ -10,6 +10,10 @@ import { initWorkPersistence } from './work-persistence';
 window.Alpine = Alpine;
 
 window.refreshLucideIcons = () => createIcons({ icons });
+window.lucide = {
+    icons,
+    createIcons: (options = {}) => createIcons({ icons, ...options }),
+};
 
 document.addEventListener('alpine:init', () => {
     // Widget de recherche universel en direct
