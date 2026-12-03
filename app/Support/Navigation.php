@@ -276,7 +276,7 @@ class Navigation
             $groups[] = [
                 'id'          => 'shop',
                 'title'       => 'Boutique',
-                'subtitle'    => 'Articles, commandes & caisse',
+                'subtitle'    => 'Articles, ventes & historique',
                 'icon'        => 'shopping-bag',
                 'color'       => 'rose',
                 'bg_gradient' => 'from-rose-500 to-pink-600',
@@ -572,6 +572,10 @@ class Navigation
         }
 
         if ($linkRoute === 'rh.dossiers.index' && $current === 'rh.dossiers.create') {
+            return false;
+        }
+
+        if ($linkRoute === 'shop.orders.index' && $current === 'shop.orders.create') {
             return false;
         }
 
