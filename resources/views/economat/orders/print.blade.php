@@ -191,9 +191,15 @@
 
         .signatures-table {
             width: 100%;
-            margin-top: 30px;
+            margin-top: 26px;
             border-collapse: collapse;
             page-break-inside: avoid;
+            break-inside: avoid;
+        }
+
+        .signatures-table tr {
+            page-break-inside: avoid;
+            break-inside: avoid;
         }
 
         .signatures-table td {
@@ -448,6 +454,18 @@
                     <div class="signature-mention">« Visa »</div>
                     <div class="signature-line" style="margin-top: 35px;">Nom & Visa : ....................................</div>
                 @endif
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div class="signature-title">Le Responsable Administratif et Financier (RAF)</div>
+                <div class="signature-mention">« Visa administratif & financier »</div>
+                <div class="signature-line" style="margin-top: 35px;">Nom & Visa : ....................................</div>
+            </td>
+            <td>
+                <div class="signature-title">Le Directeur Général (DG)</div>
+                <div class="signature-mention">« Accord & visa de direction »</div>
+                <div class="signature-line" style="margin-top: 35px;">Nom & Visa : ....................................</div>
             </td>
         </tr>
     </table>
