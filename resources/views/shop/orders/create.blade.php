@@ -1,505 +1,452 @@
 @extends('layouts.hotel')
 
-@section('title', 'Nouvelle commande')
+@section('title', 'Page vente — Boutique')
 
 @section('content')
-<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-    <div class="mb-8 flex items-center justify-between">
+<div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8"
+     x-data="shopSaleTerminal(@js($products), @js($bookings), @js($customers))">
+
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-            <a
-                href="{{ route('shop.orders.index') }}"
-                class="text-xs text-primary/50 hover:text-primary transition-colors flex items-center gap-1 mb-2">
-                <i data-lucide="arrow-left" class="w-3 h-3"></i>
-                Retour aux commandes
-            </a>
-            <h1 class="text-3xl font-heading font-bold text-primary flex items-center gap-2">
-                <i data-lucide="shopping-cart" class="w-7 h-7 text-primary/80"></i>
-                Nouvelle commande
-            </h1>
-            <p class="text-sm text-secondary mt-1 ml-9">Point de vente boutique</p>
+            <h1 class="font-heading text-2xl font-bold text-primary">Page vente</h1>
+            <p class="text-xs text-primary/55">Point de vente dédié — sélectionnez les articles à gauche puis encaissez.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            @droit('shop.orders.voir')
+                <a href="{{ route('shop.orders.index') }}"
+                   class="inline-flex items-center gap-1.5 rounded-lg border border-secondary/30 bg-white px-3.5 py-2 text-xs font-semibold text-primary hover:bg-primary/5">
+                    <i data-lucide="history" class="h-3.5 w-3.5" aria-hidden="true"></i>
+                    Historique
+                </a>
+            @enddroit
+            @droit('shop.cash_register.close.creer')
+                <a href="{{ route('shop.cash_register.close') }}"
+                   class="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">
+                    <i data-lucide="lock" class="h-3.5 w-3.5" aria-hidden="true"></i>
+                    Fermer la caisse
+                </a>
+            @enddroit
         </div>
     </div>
 
-    @if ($errors->any())
-        <div class="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-800">
-            <i data-lucide="alert-circle" class="w-5 h-5 inline mr-2"></i>
-            <strong>Erreur :</strong>
-            <ul class="mt-2 list-disc list-inside text-sm">
-                @foreach ($errors->all() as $error)
+    @if(session('success'))
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">
+            <div class="flex flex-wrap items-center gap-2">
+                <i data-lucide="check-circle" class="h-4 w-4 shrink-0" aria-hidden="true"></i>
+                <span>{{ session('success') }}</span>
+                @if((int) session('last_change_cents', 0) > 0)
+                    <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
+                        Monnaie à rendre : {{ number_format(session('last_change_cents') / 100, 0, ',', ' ') }} FCFA
+                    </span>
+                @endif
+            </div>
+            @if(session('last_order_id'))
+                <div class="flex items-center gap-2">
+                    <a href="{{ route('shop.orders.receipt', session('last_order_id')) }}" target="_blank"
+                       class="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800">
+                        Imprimer le ticket
+                    </a>
+                    <a href="{{ route('shop.orders.show', session('last_order_id')) }}"
+                       class="rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">
+                        Détail
+                    </a>
+                </div>
+            @endif
+        </div>
+    @endif
+
+    @if($errors->any())
+        <div class="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+            <ul class="list-inside list-disc space-y-0.5">
+                @foreach($errors->all() as $error)
                     <li>{{ $error }}</li>
                 @endforeach
             </ul>
         </div>
     @endif
 
-    <form
-        action="{{ route('shop.orders.store') }}"
-        method="POST"
-        class="space-y-6"
-        x-data="shopOrderForm(@js($products), @js($bookings))">
+    <form action="{{ route('shop.orders.store') }}" method="POST" class="grid grid-cols-1 gap-5 lg:grid-cols-12">
         @csrf
+        <input type="hidden" name="encaisser" value="1">
 
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <!-- Formulaire de commande -->
-            <div class="lg:col-span-2 space-y-6">
-                <!-- Informations client / Chambre -->
-                <div class="bg-white rounded-xl shadow-sm border border-secondary/10 p-6 relative overflow-visible">
-                    <div class="absolute top-0 left-0 w-1 h-full bg-blue-400 rounded-l-xl"></div>
-                    <div class="flex items-center pb-3 border-b border-secondary/10 mb-4">
-                        <i data-lucide="user" class="w-5 h-5 text-primary mr-2"></i>
-                        <h2 class="text-lg font-heading font-semibold text-primary">Client ou Chambre</h2>
-                    </div>
+        {{-- COLONNE GAUCHE : Recherche + Catalogue d'articles cliquables --}}
+        <aside class="flex flex-col rounded-2xl border border-secondary/20 bg-white p-4 shadow-sm lg:col-span-4 lg:h-[calc(100vh-12rem)]">
+            <div class="relative mb-4 shrink-0">
+                <i data-lucide="search" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-primary/40" aria-hidden="true"></i>
+                <input type="text"
+                       x-model="productSearch"
+                       placeholder="Recherche article..."
+                       aria-label="Rechercher un article"
+                       class="w-full rounded-full border border-secondary/30 bg-accent/5 py-2.5 pl-10 pr-9 text-sm text-primary placeholder-primary/40 outline-none focus:border-primary focus:bg-white">
+                <button type="button"
+                        x-show="productSearch"
+                        x-cloak
+                        @click="productSearch = ''"
+                        aria-label="Effacer la recherche"
+                        class="absolute right-3 top-1/2 -translate-y-1/2 text-primary/40 hover:text-primary">
+                    <i data-lucide="x" class="h-4 w-4" aria-hidden="true"></i>
+                </button>
+            </div>
 
-                    <!-- Tabs: Client / Chambre -->
-                    <div class="flex gap-2 mb-5">
-                        <button type="button"
-                                @click="clientMode = 'customer'"
-                                :class="clientMode === 'customer' ? 'bg-primary text-white' : 'bg-gray-100 text-primary/60 hover:text-primary'"
-                                class="px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2">
-                            <i data-lucide="user" class="w-4 h-4"></i>
-                            Client
-                        </button>
-                        <button type="button"
-                                @click="clientMode = 'room'; clearCustomer()"
-                                :class="clientMode === 'room' ? 'bg-primary text-white' : 'bg-gray-100 text-primary/60 hover:text-primary'"
-                                class="px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2">
-                            <i data-lucide="bed" class="w-4 h-4"></i>
-                            Chambre (résident)
-                        </button>
-                    </div>
-
-                    <!-- Mode Client -->
-                    <div x-show="clientMode === 'customer'" x-transition>
-                        <x-customer-search 
-                            :customers="$customers" 
-                            name="customer_id" 
-                            :value="old('customer_id')" 
-                            :allow-creation="true"
-                            creation-label="Créer vite fait"
-                        >
-                            <div class="flex justify-between items-center bg-blue-50/50 text-blue-800 p-3 rounded-lg
-                                border border-blue-100/50 mb-4">
-                                <div class="flex items-center">
-                                    <i data-lucide="user-plus" class="w-4 h-4 mr-2"></i>
-                                    <span class="font-medium text-sm">Création d'un nouveau client</span>
-                                </div>
-                                <button
-                                    type="button"
-                                    @click="cancelCreatingNew()"
-                                    class="text-xs font-medium hover:underline focus:outline-none
-                                        text-blue-600">Annuler</button>
-                            </div>
-
-                            <input type="hidden" name="create_customer" :value="isCreatingNew ? '1' : '0'">
-
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-5 px-1">
-                                <div>
-                                    <label class="block text-xs font-semibold uppercase tracking-widest text-primary/50
-                                        mb-1.5">Prénom *</label>
-                                    <input type="text" name="customer_first_name" x-model="customerFirstName" :required="isCreatingNew"
-                                           class="w-full px-3 py-2 text-sm border border-secondary/30 rounded-lg
-                                               text-primary outline-none focus:border-secondary transition-colors">
-                                </div>
-
-                                <div>
-                                    <label class="block text-xs font-semibold uppercase tracking-widest text-primary/50
-                                        mb-1.5">Nom *</label>
-                                    <input type="text" name="customer_name" x-model="customerName" :required="isCreatingNew"
-                                           class="w-full px-3 py-2 text-sm border border-secondary/30 rounded-lg text-primary outline-none focus:border-secondary transition-colors @error('customer_name') border-red-500 @enderror">
-                                    @error('customer_name')
-                                        <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
-                                    @enderror
-                                </div>
-
-                                <div>
-                                    <label class="block text-xs font-semibold uppercase tracking-widest text-primary/50
-                                        mb-1.5">Téléphone</label>
-                                    <input type="text" name="customer_phone" x-model="customerPhone"
-                                           class="w-full px-3 py-2 text-sm border border-secondary/30 rounded-lg
-                                               text-primary outline-none focus:border-secondary transition-colors">
-                                </div>
-                            </div>
-                        </x-customer-search>
-                    </div>
-
-                    <!-- Mode Chambre (résident) -->
-                    <div x-show="clientMode === 'room'" x-transition>
-                        <label class="block text-xs font-semibold uppercase tracking-widest text-primary/50
-                            mb-1.5">Sélectionner une chambre (séjour en cours) *</label>
-                        <select name="booking_id" x-model="selectedBookingId"
-                                @change="onBookingSelected()"
-                                class="w-full px-3 py-2.5 text-sm border border-secondary/30 rounded-lg text-primary outline-none focus:border-secondary transition-colors @error('booking_id') border-red-500 @enderror">
-                            <option value="">-- Choisir une chambre --</option>
-                            @foreach ($bookings as $booking)
-                                <option
-                                    value="{{ $booking->id }}"
-                                    {{ old('booking_id') == $booking->id ? 'selected' : '' }}>
-                                    Chambre {{ $booking->room?->number ?? '—' }} — {{ $booking->customer?->first_name }} {{ $booking->customer?->last_name }}
-                                </option>
-                            @endforeach
-                        </select>
-                        @error('booking_id')
-                            <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
-                        @enderror
-
-                        <!-- Info résident sélectionné -->
-                        <div
-                            x-show="selectedBookingId"
-                            x-transition
-                            class="mt-4 p-4 bg-blue-50/50 rounded-lg border border-blue-100/50">
-                            <div class="flex items-center gap-3">
-                                <div class="w-10 h-10 rounded-full bg-primary flex items-center justify-center
-                                    flex-shrink-0">
-                                    <i data-lucide="bed" class="w-5 h-5 text-white"></i>
-                                </div>
-                                <div>
-                                    <p class="font-medium text-primary text-sm" x-text="selectedBookingLabel"></p>
-                                    <p class="text-xs text-primary/50">L'achat sera ajouté au folio de la chambre</p>
-                                </div>
-                            </div>
+            <div class="flex-1 space-y-2 overflow-y-auto pr-1">
+                <template x-for="product in filteredProducts" :key="product.id">
+                    <button type="button"
+                            @click="addProduct(product)"
+                            class="flex w-full items-center justify-between gap-3 rounded-xl border border-secondary/20 bg-white px-3.5 py-3 text-left transition-all hover:border-primary hover:bg-primary/5 active:scale-[0.99]">
+                        <div class="min-w-0 flex-1">
+                            <p class="truncate text-sm font-semibold text-primary" x-text="product.name"></p>
+                            <p class="mt-0.5 text-[11px] text-primary/55">
+                                <span x-text="product.sku || '—'"></span>
+                                · Stock : <span class="font-medium" x-text="product.stock_quantity"></span>
+                            </p>
                         </div>
+                        <div class="shrink-0 text-right">
+                            <span class="block font-heading text-sm font-bold text-primary tabular-nums" x-text="formatPrice(product.price)"></span>
+                            <template x-if="quantityInCart(product.id) > 0">
+                                <span class="mt-0.5 inline-block rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-white"
+                                      x-text="'× ' + quantityInCart(product.id)"></span>
+                            </template>
+                        </div>
+                    </button>
+                </template>
 
-                        <!-- Champs cachés pour les infos client venant de la chambre -->
-                        <template x-if="clientMode === 'room'">
-                            <input type="hidden" name="customer_name" :value="roomCustomerName">
-                        </template>
+                <div x-show="filteredProducts.length === 0" x-cloak class="py-10 text-center text-xs text-primary/50">
+                    Aucun article disponible correspondant à cette recherche.
+                </div>
+            </div>
+        </aside>
+
+        {{-- COLONNE DROITE : Écran total + Écran remboursement + Panier + Montant perçu + Bouton Encaisser --}}
+        <section class="flex flex-col gap-4 lg:col-span-8 lg:h-[calc(100vh-12rem)]">
+
+            {{-- ÉCRAN DE PRIX TOTAL + ÉCRAN DE REMBOURSEMENT --}}
+            <div class="grid shrink-0 grid-cols-1 gap-4 sm:grid-cols-12">
+                <div class="flex flex-col justify-between rounded-2xl border border-secondary/20 bg-white p-5 shadow-sm sm:col-span-8">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold uppercase tracking-widest text-primary/55">Prix total à payer</span>
+                        <span class="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary"
+                              x-text="totalItemsCount + ' article(s)'"></span>
                     </div>
+                    <p class="mt-2 font-heading text-3xl font-bold tracking-tight text-primary tabular-nums sm:text-4xl"
+                       x-text="formatPrice(totalCents)"></p>
                 </div>
 
-                <!-- Articles -->
-                <div class="bg-white rounded-xl shadow-sm border border-secondary/10 p-6 relative overflow-visible">
-                    <div class="absolute top-0 left-0 w-1 h-full bg-green-400 rounded-l-xl"></div>
-                    <div class="flex items-center pb-3 border-b border-secondary/10 mb-5">
-                        <i data-lucide="shopping-bag" class="w-5 h-5 text-primary mr-2"></i>
-                        <h2 class="text-lg font-heading font-semibold text-primary">Contenu de la commande</h2>
-                    </div>
+                <div class="flex flex-col justify-between rounded-2xl border border-secondary/20 bg-white p-5 shadow-sm sm:col-span-4">
+                    <span class="text-xs font-semibold uppercase tracking-widest text-primary/55"
+                          x-text="insufficientCash ? 'Reste à percevoir' : 'Remboursement / Monnaie'"></span>
+                    <p class="mt-2 font-heading text-2xl font-bold tabular-nums sm:text-3xl"
+                       :class="insufficientCash ? 'text-red-600' : 'text-emerald-700'"
+                       x-text="insufficientCash ? formatPrice(remainingCents) : formatPrice(changeCents)"></p>
+                </div>
+            </div>
 
-                    <div id="items-container" class="space-y-4 mb-6">
-                        <template x-for="(item, index) in items" :key="item.id">
-                            <div class="item-row grid grid-cols-1 md:grid-cols-12 gap-4 pb-4 border-b
-                                border-secondary/10 relative group">
-                                <div class="md:col-span-5">
-                                    <label class="block text-xs font-semibold uppercase tracking-widest text-primary/50
-                                        mb-1.5">Article *</label>
-                                    <div class="relative" @click.away="item.showDropdown = false">
-                                        <input
-                                            type="text"
-                                            x-model="item.search"
-                                            @focus="item.showDropdown = true"
-                                            @input="item.product_id = ''; item.showDropdown = true"
-                                            class="w-full px-3 py-2 text-sm border border-secondary/30 rounded-lg
-                                                text-primary outline-none focus:border-secondary transition-colors"
-                                            placeholder="Rechercher un article...">
-                                        <div class="absolute inset-y-0 right-0 flex items-center pr-3
-                                            pointer-events-none">
-                                            <i data-lucide="chevron-down" class="w-4 h-4 text-secondary/50"></i>
-                                        </div>
-                                        <div
-                                            x-show="item.showDropdown"
-                                            class="absolute z-50 mt-1 w-full bg-white rounded-md shadow-lg border
-                                                border-gray-200 overflow-hidden"
-                                            style="display: none;"
-                                            x-transition>
-                                            <ul class="max-h-60 overflow-auto py-1">
-                                                <template x-for="p in filteredProducts(item.search)" :key="p.id">
-                                                    <li
-                                                        @click="selectProduct(index, p)"
-                                                        class="cursor-pointer px-4 py-2 hover:bg-gray-100 text-sm flex
-                                                            justify-between items-center group/item">
-                                                        <span
-                                                            x-text="p.name"
-                                                            class="text-primary font-medium group-hover/item:text-primary"></span>
-                                                        <span
-                                                            x-text="formatPrice(p.price)"
-                                                            class="text-xs text-primary/60 group-hover/item:text-primary/70"></span>
-                                                    </li>
-                                                </template>
-                                                <li
-                                                    x-show="filteredProducts(item.search).length === 0"
-                                                    class="px-4 py-2 text-sm text-gray-500">Aucun produit trouvé</li>
-                                            </ul>
-                                        </div>
-                                        <input
-                                            type="hidden"
-                                            :name="`items[${index}][product_id]`"
-                                            :value="item.product_id"
-                                            required>
+            {{-- PANIER CENTRAL : Article × Quantité | Prix total --}}
+            <div class="flex min-h-0 flex-1 flex-col rounded-2xl border border-secondary/20 bg-white shadow-sm">
+                <div class="flex shrink-0 items-center justify-between border-b border-secondary/15 px-5 py-3">
+                    <h2 class="text-xs font-semibold uppercase tracking-widest text-primary">Panier</h2>
+                    <button type="button"
+                            x-show="cart.length > 0"
+                            x-cloak
+                            @click="clearCart()"
+                            class="text-xs font-medium text-red-600 hover:underline">
+                        Vider le panier
+                    </button>
+                </div>
+
+                <div class="flex-1 overflow-y-auto px-5 py-3">
+                    <template x-if="cart.length === 0">
+                        <div class="flex h-full min-h-[180px] flex-col items-center justify-center text-center text-primary/45">
+                            <i data-lucide="shopping-cart" class="mb-2 h-8 w-8 opacity-40" aria-hidden="true"></i>
+                            <p class="text-sm font-medium">Le panier est vide</p>
+                            <p class="mt-0.5 text-xs">Cliquez sur un article dans la liste à gauche pour l'ajouter.</p>
+                        </div>
+                    </template>
+
+                    <div class="divide-y divide-secondary/10" x-show="cart.length > 0" x-cloak>
+                        <template x-for="(item, index) in cart" :key="item.product_id">
+                            <div class="grid grid-cols-12 items-center gap-3 py-3">
+                                <input type="hidden" :name="`items[${index}][product_id]`" :value="item.product_id">
+                                <input type="hidden" :name="`items[${index}][quantity]`" :value="item.quantity">
+
+                                {{-- Nom article --}}
+                                <div class="col-span-5 min-w-0">
+                                    <p class="truncate text-sm font-semibold text-primary" x-text="item.name"></p>
+                                    <p class="text-[11px] text-primary/50" x-text="formatPrice(item.price) + ' / u.'"></p>
+                                </div>
+
+                                {{-- Symbole X --}}
+                                <div class="col-span-1 text-center text-sm font-bold text-primary/50">×</div>
+
+                                {{-- Quantité éditable --}}
+                                <div class="col-span-3 flex items-center justify-center">
+                                    <div class="inline-flex items-center rounded-full border border-secondary/30 bg-accent/5 px-1.5 py-1">
+                                        <button type="button"
+                                                @click="decrement(index)"
+                                                class="flex h-6 w-6 items-center justify-center rounded-full text-sm font-bold text-primary hover:bg-white">
+                                            -
+                                        </button>
+                                        <input type="number"
+                                               min="1"
+                                               :max="item.max_stock"
+                                               :value="item.quantity"
+                                               @input="setQuantity(index, $event.target.value)"
+                                               aria-label="Quantité"
+                                               class="w-12 bg-transparent text-center text-sm font-semibold text-primary tabular-nums outline-none">
+                                        <button type="button"
+                                                @click="increment(index)"
+                                                class="flex h-6 w-6 items-center justify-center rounded-full text-sm font-bold text-primary hover:bg-white">
+                                            +
+                                        </button>
                                     </div>
                                 </div>
 
-                                <div class="md:col-span-3">
-                                    <label class="block text-xs font-semibold uppercase tracking-widest text-primary/50
-                                        mb-1.5">Prix unitaire</label>
-                                    <input
-                                        type="text"
-                                        readonly
-                                        :value="formatPrice(getProductPrice(item.product_id))"
-                                        class="unit-price w-full px-3 py-2 text-sm border border-secondary/20
-                                            rounded-lg bg-accent/5 text-primary outline-none">
-                                </div>
-
-                                <div class="md:col-span-2">
-                                    <label class="block text-xs font-semibold uppercase tracking-widest text-primary/50
-                                        mb-1.5">Qté *</label>
-                                    <input
-                                        type="number"
-                                        :name="`items[${index}][quantity]`"
-                                        x-model.number="item.quantity"
-                                        min="1"
-                                        required
-                                        class="quantity w-full px-3 py-2 text-sm border border-secondary/30 rounded-lg
-                                            text-primary outline-none focus:border-secondary transition-colors">
-                                </div>
-
-                                <div class="md:col-span-2 relative">
-                                    <label class="block text-xs font-semibold uppercase tracking-widest text-primary/50
-                                        mb-1.5">Total</label>
-                                    <input
-                                        type="text"
-                                        readonly
-                                        :value="formatPrice(getItemTotal(item))"
-                                        class="item-total w-full px-3 py-2 text-sm border border-secondary/20
-                                            rounded-lg bg-accent/5 font-semibold text-primary outline-none">
-                                    
-                                    <button
-                                        type="button"
-                                        @click="removeItem(index)"
-                                        x-show="items.length > 1"
-                                        class="absolute -right-2 top-8 w-8 h-8 flex items-center justify-center
-                                            rounded-lg text-red-400 hover:bg-red-50 hover:text-red-500 opacity-0
-                                            group-hover:opacity-100 transition-all"
-                                        title="Supprimer">
-                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                {{-- Prix total ligne + Supprimer --}}
+                                <div class="col-span-3 flex items-center justify-end gap-2">
+                                    <span class="font-heading text-sm font-bold text-primary tabular-nums"
+                                          x-text="formatPrice(item.price * item.quantity)"></span>
+                                    <button type="button"
+                                            @click="removeLine(index)"
+                                            aria-label="Retirer l'article"
+                                            class="rounded-lg p-1.5 text-red-500 hover:bg-red-50">
+                                        <i data-lucide="trash-2" class="h-4 w-4" aria-hidden="true"></i>
                                     </button>
                                 </div>
                             </div>
                         </template>
                     </div>
-
-                    <button
-                        type="button"
-                        @click="addItem()"
-                        class="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-primary
-                            bg-secondary/10 hover:bg-secondary/20 rounded-lg transition-colors border
-                            border-secondary/20">
-                        <i data-lucide="plus" class="w-4 h-4 mr-2"></i> Ajouter un article
-                    </button>
                 </div>
+            </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <!-- Méthode de paiement -->
-                    <div class="bg-white rounded-xl shadow-sm border border-secondary/10 p-6 relative overflow-visible">
-                        <div class="absolute top-0 left-0 w-1 h-full bg-purple-400 rounded-l-xl"></div>
-                        <div class="flex items-center pb-3 border-b border-secondary/10 mb-5">
-                            <i data-lucide="credit-card" class="w-5 h-5 text-primary mr-2"></i>
-                            <h2 class="text-lg font-heading font-semibold text-primary">Paiement</h2>
+            {{-- BARRE DU BAS : Champ montant perçu + Options règlement + Bouton Encaisser --}}
+            <div class="shrink-0 rounded-2xl border border-secondary/20 bg-white p-4 shadow-sm">
+                <div class="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
+                    <div class="md:col-span-4">
+                        <label for="amount_received_fcfa" class="mb-1 block text-xs font-semibold text-primary/70">
+                            Montant perçu (FCFA)
+                        </label>
+                        <div class="flex gap-1.5">
+                            <input type="number"
+                                   id="amount_received_fcfa"
+                                   name="amount_received_fcfa"
+                                   min="0"
+                                   step="1"
+                                   x-model="amountReceivedInput"
+                                   :disabled="paymentMethod === 'room_charge'"
+                                   placeholder="Montant perçu..."
+                                   class="w-full rounded-xl border border-secondary/35 px-3.5 py-2.5 text-sm font-semibold text-primary tabular-nums outline-none focus:border-primary disabled:bg-slate-100">
+                            <button type="button"
+                                    x-show="totalCents > 0 && paymentMethod === 'cash'"
+                                    @click="amountReceivedInput = String(Math.round(totalCents / 100))"
+                                    class="shrink-0 rounded-xl border border-secondary/30 px-2.5 py-2 text-[11px] font-semibold text-primary hover:bg-primary/5"
+                                    title="Montant exact">
+                                Exact
+                            </button>
                         </div>
+                    </div>
 
-                        <label class="block text-xs font-semibold uppercase tracking-widest text-primary/50
-                            mb-1.5">Méthode de règlement *</label>
-                        <select name="payment_method" x-model="paymentMethod" required
-                                class="w-full px-3 py-2 text-sm border border-secondary/30 rounded-lg text-primary outline-none focus:border-secondary transition-colors @error('payment_method') border-red-500 @enderror">
-                            <option value="">-- Sélectionner --</option>
-                            <option value="cash" {{ old('payment_method') === 'cash' ? 'selected' : '' }}>Espèces</option>
-                            <option
-                                value="mobile_money"
-                                {{ old('payment_method') === 'mobile_money' ? 'selected' : '' }}>Mobile Money</option>
-                            <option value="card" {{ old('payment_method') === 'card' ? 'selected' : '' }}>Carte bancaire</option>
-                            <option value="room_charge" {{ old('payment_method') === 'room_charge' ? 'selected' : '' }}>Débiter sur la chambre</option>
-                            <option value="other" {{ old('payment_method') === 'other' ? 'selected' : '' }}>Autre</option>
+                    <div class="md:col-span-3">
+                        <label for="payment_method" class="mb-1 block text-xs font-semibold text-primary/70">
+                            Mode de règlement
+                        </label>
+                        <select id="payment_method" name="payment_method" x-model="paymentMethod" required
+                                class="w-full rounded-xl border border-secondary/35 bg-white px-3 py-2.5 text-sm text-primary outline-none focus:border-primary">
+                            <option value="cash">Espèces</option>
+                            <option value="mobile_money">Mobile Money</option>
+                            <option value="card">Carte bancaire</option>
+                            <option value="room_charge">Débiter sur chambre</option>
+                            <option value="other">Autre</option>
                         </select>
-                        @error('payment_method')
-                            <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
-                        @enderror
-
-                        <!-- Alerte si room_charge sans chambre -->
-                        <div x-show="paymentMethod === 'room_charge' && clientMode !== 'room'" x-transition
-                             class="mt-3 p-3 bg-yellow-50 border border-yellow-200 rounded-lg text-yellow-800 text-xs
-                                 flex items-start gap-2">
-                            <i data-lucide="alert-triangle" class="w-4 h-4 flex-shrink-0 mt-0.5"></i>
-                            <span>Pour débiter sur la chambre, veuillez d'abord sélectionner une chambre dans l'onglet <strong>"Chambre (résident)"</strong> ci-dessus.</span>
-                        </div>
                     </div>
 
-                    <!-- Notes -->
-                    <div class="bg-white rounded-xl shadow-sm border border-secondary/10 p-6 relative overflow-visible">
-                        <div class="absolute top-0 left-0 w-1 h-full bg-orange-400 rounded-l-xl"></div>
-                        <div class="flex items-center pb-3 border-b border-secondary/10 mb-5">
-                            <i data-lucide="file-text" class="w-5 h-5 text-primary mr-2"></i>
-                            <h2 class="text-lg font-heading font-semibold text-primary">Notes additionnelles</h2>
-                        </div>
-                        <label class="block text-xs font-semibold uppercase tracking-widest text-primary/50
-                            mb-1.5">Observation (Optionnel)</label>
-                        <textarea name="notes" rows="3"
-                                  class="w-full px-3 py-2 text-sm border border-secondary/30 rounded-lg text-primary outline-none focus:border-secondary transition-colors resize-none placeholder-primary/30" placeholder="Une précision particulière sur cette commande...">{{ old('notes') }}</textarea>
-                    </div>
-                </div>
-            </div>
+                    <div class="md:col-span-3">
+                        <label class="mb-1 block text-xs font-semibold text-primary/70"
+                               x-text="paymentMethod === 'room_charge' ? 'Chambre (résident) *' : 'Client (optionnel)'"></label>
 
-            <!-- Récapitulatif -->
-            <div class="lg:col-span-1">
-                <div class="bg-white rounded-xl shadow-sm border border-secondary/10 overflow-hidden sticky top-6">
-                    <div class="bg-accent/5 p-6 border-b border-secondary/10">
-                        <div class="flex items-center text-primary mb-1">
-                            <i data-lucide="receipt" class="w-5 h-5 mr-2"></i>
-                            <h2 class="text-lg font-heading font-semibold">Récapitulatif</h2>
-                        </div>
-                        <p class="text-xs text-primary/50">Montant à régler en caisse</p>
-                    </div>
+                        <template x-if="paymentMethod === 'room_charge'">
+                            <select name="booking_id" x-model="selectedBookingId" required
+                                    class="w-full rounded-xl border border-secondary/35 bg-white px-3 py-2.5 text-sm text-primary outline-none focus:border-primary">
+                                <option value="">-- Choisir chambre --</option>
+                                @foreach($bookings as $booking)
+                                    <option value="{{ $booking->id }}">
+                                        Ch. {{ $booking->room?->number ?? '—' }} — {{ $booking->customer?->full_name ?? ($booking->customer?->last_name ?? 'Client') }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </template>
 
-                    <div class="p-6 space-y-4">
-                        <div class="flex justify-between items-center text-sm">
-                            <span class="text-primary/70">Sous-total</span>
-                            <span class="font-medium text-primary" x-text="formatPrice(subtotal)">0 FCFA</span>
-                        </div>
-
-                        
-                        <div class="border-t-2 border-dashed border-secondary/20 pt-4 mt-2">
-                            <div class="flex justify-between items-end">
-                                <span class="font-semibold text-primary">Total à payer</span>
-                                <span class="text-2xl font-heading font-bold text-primary" x-text="formatPrice(total)">0 FCFA</span>
-                            </div>
-                        </div>
-
-                        <!-- Info mode de paiement -->
-                        <div x-show="paymentMethod === 'room_charge' && selectedBookingId" x-transition
-                             class="bg-blue-50/50 p-3 rounded-lg border border-blue-100/50 text-xs text-blue-800">
-                            <i data-lucide="info" class="w-3.5 h-3.5 inline mr-1"></i>
-                            Le montant sera ajouté au folio de la chambre. Paiement automatique.
-                        </div>
+                        <template x-if="paymentMethod !== 'room_charge'">
+                            <select name="customer_id" x-model="selectedCustomerId"
+                                    class="w-full rounded-xl border border-secondary/35 bg-white px-3 py-2.5 text-sm text-primary outline-none focus:border-primary">
+                                <option value="">Client de passage</option>
+                                @foreach($customers as $customer)
+                                    <option value="{{ $customer->id }}">
+                                        {{ trim(($customer->first_name ?? '') . ' ' . ($customer->last_name ?? '')) }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </template>
                     </div>
 
-                    <div class="bg-gray-50/50 p-6 border-t border-secondary/10 space-y-3">
-                        <button
-                            type="submit"
-                            class="w-full flex justify-center items-center gap-2 bg-primary hover:bg-surface-dark
-                                text-white px-6 py-3 rounded-xl font-medium transition-colors shadow-sm">
-                            <i data-lucide="check-circle" class="w-5 h-5"></i>
-                            Valider la commande
+                    <div class="md:col-span-2">
+                        <button type="submit"
+                                :disabled="cart.length === 0 || insufficientCash || (paymentMethod === 'room_charge' && !selectedBookingId)"
+                                class="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-40">
+                            <i data-lucide="banknote" class="h-4 w-4" aria-hidden="true"></i>
+                            Encaisser
                         </button>
-                        <a
-                            href="{{ route('shop.orders.index') }}"
-                            class="block w-full text-center hover:bg-secondary/10 text-primary/70 px-6 py-3 rounded-xl
-                                font-medium transition-colors text-sm border border-secondary/20">
-                            Annuler
-                        </a>
                     </div>
                 </div>
             </div>
-        </div>
+        </section>
     </form>
 </div>
 
 @push('scripts')
 <script>
 document.addEventListener('alpine:init', () => {
-    Alpine.data('shopOrderForm', function(products = [], bookings = []) {
-        return {
-            products: products,
-            bookingsData: bookings,
-            clientMode: '{{ old("booking_id") ? "room" : "customer" }}',
-            selectedBookingId: '{{ old("booking_id", "") }}',
-            selectedBookingLabel: '',
-            roomCustomerName: '',
-            paymentMethod: '{{ old("payment_method", "") }}',
-            items: [
-                { id: Date.now(), product_id: '', quantity: 1, search: '', showDropdown: false }
-            ],
+    Alpine.data('shopSaleTerminal', function (products = [], bookings = [], customers = []) {
+        const oldItems = @js(old('items', []));
+        const initialCart = Array.isArray(oldItems)
+            ? oldItems.map(entry => {
+                const product = products.find(p => p.id == entry.product_id);
+                if (!product) return null;
+                const qty = Math.max(1, Math.min(product.stock_quantity, parseInt(entry.quantity || 1, 10) || 1));
+                return {
+                    product_id: product.id,
+                    name: product.name,
+                    price: product.price,
+                    quantity: qty,
+                    max_stock: product.stock_quantity,
+                };
+            }).filter(Boolean)
+            : [];
 
-            init() {
-                if (this.selectedBookingId) {
-                    this.onBookingSelected();
+        return {
+            products,
+            bookings,
+            customers,
+            productSearch: '',
+            cart: initialCart,
+            amountReceivedInput: @js(old('amount_received_fcfa', '')),
+            paymentMethod: '{{ old('payment_method', 'cash') }}',
+            selectedBookingId: '{{ old('booking_id', '') }}',
+            selectedCustomerId: '{{ old('customer_id', '') }}',
+
+            get filteredProducts() {
+                const term = this.productSearch.trim().toLowerCase();
+                if (!term) return this.products;
+                return this.products.filter(p =>
+                    (p.name || '').toLowerCase().includes(term) ||
+                    (p.sku || '').toLowerCase().includes(term)
+                );
+            },
+
+            get totalItemsCount() {
+                return this.cart.reduce((sum, item) => sum + item.quantity, 0);
+            },
+
+            get totalCents() {
+                return this.cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+            },
+
+            get amountReceivedCents() {
+                const raw = parseFloat(this.amountReceivedInput);
+                if (isNaN(raw) || raw < 0) return null;
+                return Math.round(raw * 100);
+            },
+
+            get insufficientCash() {
+                return this.paymentMethod === 'cash'
+                    && this.totalCents > 0
+                    && this.amountReceivedCents !== null
+                    && this.amountReceivedInput !== ''
+                    && this.amountReceivedCents < this.totalCents;
+            },
+
+            get remainingCents() {
+                if (!this.insufficientCash) return 0;
+                return this.totalCents - this.amountReceivedCents;
+            },
+
+            get changeCents() {
+                if (this.amountReceivedCents === null || this.amountReceivedInput === '' || this.totalCents === 0) {
+                    return 0;
                 }
-                // Si mode chambre, forcer room_charge
-                this.$watch('clientMode', (mode) => {
-                    if (mode === 'room') {
-                        this.paymentMethod = 'room_charge';
-                    } else if (this.paymentMethod === 'room_charge') {
-                        this.paymentMethod = '';
+                return Math.max(0, this.amountReceivedCents - this.totalCents);
+            },
+
+            quantityInCart(productId) {
+                const line = this.cart.find(i => i.product_id === productId);
+                return line ? line.quantity : 0;
+            },
+
+            addProduct(product) {
+                const existing = this.cart.find(i => i.product_id === product.id);
+                if (existing) {
+                    if (existing.quantity < product.stock_quantity) {
+                        existing.quantity++;
                     }
-                    setTimeout(() => { if (window.refreshLucideIcons) window.refreshLucideIcons(); }, 10);
+                    return;
+                }
+                this.cart.push({
+                    product_id: product.id,
+                    name: product.name,
+                    price: product.price,
+                    quantity: 1,
+                    max_stock: product.stock_quantity,
+                });
+                this.$nextTick(() => {
+                    if (window.refreshLucideIcons) window.refreshLucideIcons();
                 });
             },
 
-            clearCustomer() {
-                this.selectedBookingId = '';
-                this.selectedBookingLabel = '';
-                this.roomCustomerName = '';
-            },
-
-            onBookingSelected() {
-                const booking = this.bookingsData.find(b => b.id == this.selectedBookingId);
-                if (booking) {
-                    const customerName = (booking.customer?.first_name || '') + ' ' + (booking.customer?.last_name || '');
-                    const roomNumber = booking.room?.number || '—';
-                    this.selectedBookingLabel = `Chambre ${roomNumber} — ${customerName.trim()}`;
-                    this.roomCustomerName = booking.customer?.last_name || 'Client';
-                    this.paymentMethod = 'room_charge';
-                } else {
-                    this.selectedBookingLabel = '';
-                    this.roomCustomerName = '';
+            increment(index) {
+                const line = this.cart[index];
+                if (line && line.quantity < line.max_stock) {
+                    line.quantity++;
                 }
-                setTimeout(() => { if (window.refreshLucideIcons) window.refreshLucideIcons(); }, 10);
             },
 
-            get subtotal() {
-                return this.items.reduce((sum, item) => {
-                    const product = this.products.find(p => p.id == item.product_id);
-                    if (product) {
-                        return sum + (product.price * item.quantity);
-                    }
-                    return sum;
-                }, 0);
+            decrement(index) {
+                const line = this.cart[index];
+                if (!line) return;
+                if (line.quantity > 1) {
+                    line.quantity--;
+                } else {
+                    this.removeLine(index);
+                }
             },
 
-            get tax() {
-                return 0;
+            setQuantity(index, rawValue) {
+                const line = this.cart[index];
+                if (!line) return;
+                const parsed = parseInt(rawValue, 10);
+                if (isNaN(parsed) || parsed < 1) {
+                    line.quantity = 1;
+                } else if (parsed > line.max_stock) {
+                    line.quantity = line.max_stock;
+                } else {
+                    line.quantity = parsed;
+                }
             },
 
-            get total() {
-                return this.subtotal;
+            removeLine(index) {
+                this.cart.splice(index, 1);
+            },
+
+            clearCart() {
+                this.cart = [];
+                this.amountReceivedInput = '';
             },
 
             formatPrice(cents) {
-                const fcfa = Math.floor(cents / 100);
+                const fcfa = Math.round((cents || 0) / 100);
                 return new Intl.NumberFormat('fr-FR').format(fcfa) + ' FCFA';
             },
-
-            addItem() {
-                this.items.push({ id: Date.now(), product_id: '', quantity: 1, search: '', showDropdown: false });
-                setTimeout(() => { if (window.refreshLucideIcons) window.refreshLucideIcons(); }, 10);
-            },
-
-            removeItem(index) {
-                if (this.items.length > 1) {
-                    this.items.splice(index, 1);
-                }
-            },
-
-            filteredProducts(search) {
-                if (search === '') return this.products;
-                const term = search.toLowerCase();
-                return this.products.filter(p => p.name.toLowerCase().includes(term));
-            },
-
-            selectProduct(index, product) {
-                this.items[index].product_id = product.id;
-                this.items[index].search = product.name;
-                this.items[index].showDropdown = false;
-            },
-
-            getProductPrice(productId) {
-                const product = this.products.find(p => p.id == productId);
-                return product ? product.price : 0;
-            },
-
-            getItemTotal(item) {
-                return this.getProductPrice(item.product_id) * item.quantity;
-            }
         };
     });
 });
 </script>
 @endpush
-
 @endsection

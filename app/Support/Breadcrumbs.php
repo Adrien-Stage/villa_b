@@ -58,6 +58,12 @@ class Breadcrumbs
         'restaurant.restaurants'           => 'Points de vente',
         'restaurant.stock_counts'          => 'Inventaires restaurant',
 
+        // Boutique
+        'shop.products'                    => 'Articles',
+        'shop.orders'                      => 'Historique des ventes',
+        'shop.orders.create'               => 'Page vente',
+        'shop.cash_register'               => 'Compta Boutique',
+
         // Comptabilité & Finance
         'accounting'                       => 'Comptabilité',
         'partners.wallet'                  => 'Comptes dépôt partenaires',

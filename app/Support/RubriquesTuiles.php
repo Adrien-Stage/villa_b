@@ -270,7 +270,8 @@ final class RubriquesTuiles
 
         return [
             ['shop.products.index', 'Articles', 'package', $gestion],
-            ['shop.orders.index', 'Commandes', 'shopping-cart'],
+            ['shop.orders.create', 'Vente', 'shopping-cart'],
+            ['shop.orders.index', 'Historique', 'history'],
             ['shop.cash_register.index', 'Compta Boutique', 'calculator', $gestion],
             $this->demandes('shop'),
         ];

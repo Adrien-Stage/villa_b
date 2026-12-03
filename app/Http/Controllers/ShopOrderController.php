@@ -26,42 +26,84 @@ class ShopOrderController extends Controller
 
     public function index(Request $request): View
     {
-        $tenant = \App\Models\Tenant::current();
-        $query = ShopOrder::query()
-            ->with(['items', 'customer', 'booking', 'createdBy']);
+        $filters = $request->validate([
+            'search'         => 'nullable|string|max:120',
+            'payment_status' => 'nullable|in:paid,unpaid,refunded',
+            'payment_method' => 'nullable|in:cash,mobile_money,card,room_charge,other',
+            'date_from'      => 'nullable|date',
+            'date_to'        => array_filter([
+                'nullable',
+                'date',
+                $request->filled('date_from') ? 'after_or_equal:date_from' : null,
+            ]),
+            'created_by'     => 'nullable|integer|min:1',
+        ]);
 
-        // Filtres
-        if ($search = $request->input('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('order_number', 'ilike', "%{$search}%")
-                    ->orWhere('customer_name', 'ilike', "%{$search}%")
-                    ->orWhere('customer_phone', 'ilike', "%{$search}%");
+        $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+        $query = ShopOrder::query()
+            ->with(['items.product', 'customer', 'booking.room', 'createdBy']);
+
+        // Filtre recherche (numéro, client, téléphone ou article vendu)
+        if ($search = trim((string) ($filters['search'] ?? ''))) {
+            $query->where(function ($q) use ($search, $likeOp) {
+                $q->where('order_number', $likeOp, "%{$search}%")
+                    ->orWhere('customer_name', $likeOp, "%{$search}%")
+                    ->orWhere('customer_phone', $likeOp, "%{$search}%")
+                    ->orWhereHas('items.product', fn ($pq) => $pq
+                        ->where('name', $likeOp, "%{$search}%")
+                        ->orWhere('sku', $likeOp, "%{$search}%"));
             });
         }
 
-        if ($status = $request->input('payment_status')) {
-            $query->where('payment_status', $status);
+        if (! empty($filters['payment_status'])) {
+            $query->where('payment_status', $filters['payment_status']);
         }
 
-        $orders = $query->orderBy('created_at', 'desc')->paginate(15);
+        if (! empty($filters['payment_method'])) {
+            $query->where('payment_method', $filters['payment_method']);
+        }
+
+        if (! empty($filters['date_from'])) {
+            $query->whereDate('created_at', '>=', $filters['date_from']);
+        }
+
+        if (! empty($filters['date_to'])) {
+            $query->whereDate('created_at', '<=', $filters['date_to']);
+        }
+
+        if (! empty($filters['created_by'])) {
+            $query->where('created_by', (int) $filters['created_by']);
+        }
+
+        $statsQuery = clone $query;
+        $stats = [
+            'count'      => (clone $statsQuery)->count(),
+            'paid_total' => (int) (clone $statsQuery)->where('payment_status', 'paid')->sum('total_amount'),
+            'all_total'  => (int) (clone $statsQuery)->sum('total_amount'),
+        ];
+
+        $orders = $query->orderByDesc('created_at')->paginate(15)->withQueryString();
+
+        $cashiers = \App\Models\User::query()
+            ->whereIn('id', ShopOrder::query()->select('created_by')->distinct())
+            ->orderBy('name')
+            ->get(['id', 'name']);
 
         return view('shop.orders.index', [
-            'orders' => $orders,
+            'orders'   => $orders,
+            'stats'    => $stats,
+            'cashiers' => $cashiers,
         ]);
     }
 
     public function create(): View|\Illuminate\Http\RedirectResponse
     {
-        $tenant = \App\Models\Tenant::current();
-        
-        // Verifier s'il y a une caisse ouverte !
         $activeSession = \App\Models\CashRegisterSession::where('user_id', auth()->id())
-            
             ->whereNull('closed_at')
             ->first();
-            
-        if (!$activeSession) {
-            return redirect()->route('shop.cash_register.open')->with('warning', 'Vous devez ouvrir votre caisse avant de pouvoir enregistrer une commande.');
+
+        if (! $activeSession) {
+            return redirect()->route('shop.cash_register.open')->with('warning', 'Vous devez ouvrir votre caisse avant de pouvoir enregistrer une vente.');
         }
 
         $products = ShopProduct::query()
@@ -83,9 +125,10 @@ class ShopOrderController extends Controller
             ->get();
 
         return view('shop.orders.create', [
-            'products' => $products,
-            'customers' => $customers,
-            'bookings' => $bookings,
+            'products'      => $products,
+            'customers'     => $customers,
+            'bookings'      => $bookings,
+            'activeSession' => $activeSession,
         ]);
     }
 
@@ -105,6 +148,8 @@ class ShopOrderController extends Controller
             'items.*.product_id' => 'required|exists:shop_products,id',
             'items.*.quantity' => 'required|integer|min:1',
             'notes' => 'nullable|string',
+            'encaisser' => 'nullable|boolean',
+            'amount_received_fcfa' => 'nullable|numeric|min:0',
         ], [
             'payment_method.required' => 'Choisissez la méthode de règlement.',
             'payment_method.in' => 'Cette méthode de règlement n\'existe pas.',
@@ -153,128 +198,194 @@ class ShopOrderController extends Controller
             $validated['customer_name'] = 'Client de passage';
         }
 
-        // Vérifier que tous les produits appartiennent au tenant
-        $productIds = collect($validated['items'])->pluck('product_id')->toArray();
+        // Vérifier que tous les produits existent
+        $productIds = array_values(array_unique(collect($validated['items'])->pluck('product_id')->map(fn ($id) => (int) $id)->all()));
         $products = ShopProduct::query()
             ->whereIn('id', $productIds)
             ->get()
             ->keyBy('id');
 
-        if ($products->count() !== count(array_unique($productIds))) {
+        if ($products->count() !== count($productIds)) {
             return back()->withErrors('Un ou plusieurs produits sont invalides');
         }
 
-        // Vérifier les quantités
+        // Vérifier les quantités cumulées par article avant transaction
+        $requestedQuantities = [];
         foreach ($validated['items'] as $item) {
-            $product = $products->get($item['product_id']);
-            if ($product->stock_quantity < $item['quantity']) {
-                return back()->withErrors("Stock insuffisant pour {$product->name}");
+            $pid = (int) $item['product_id'];
+            $requestedQuantities[$pid] = ($requestedQuantities[$pid] ?? 0) + (int) $item['quantity'];
+        }
+        foreach ($requestedQuantities as $pid => $qty) {
+            $product = $products->get($pid);
+            if ($product->stock_quantity < $qty) {
+                return back()->withInput()->withErrors([
+                    'items' => "Stock insuffisant pour {$product->name}",
+                ]);
             }
         }
 
         $activeSession = \App\Models\CashRegisterSession::where('user_id', auth()->id())
-            
             ->whereNull('closed_at')
             ->first();
 
-        if (!$activeSession) {
+        if (! $activeSession) {
             return redirect()->route('shop.cash_register.open')->with('warning', 'Vous devez ouvrir votre caisse.');
         }
 
         // Produits passés sous leur seuil de réassort par cette vente ; rempli
         // dans la transaction, notifié une fois la commande réellement acquise.
         $lowStock = [];
+        $encaisser = ! empty($validated['encaisser']);
+        $receivedCents = isset($validated['amount_received_fcfa']) && $validated['amount_received_fcfa'] !== ''
+            ? (int) round(((float) $validated['amount_received_fcfa']) * 100)
+            : null;
 
-        // Créer la commande dans une transaction
-        $order = DB::transaction(function () use ($validated, $tenant, $products, $activeSession, $booking, &$lowStock) {
-            $orderNumber = 'SHOP-' . date('YmdHis') . '-' . Str::random(4);
-            $totalItems = 0;
-            $subtotal = 0;
-
-            $order = ShopOrder::create([
-                'order_number' => $orderNumber,
-                'customer_name' => $validated['customer_name'],
-                'customer_phone' => $validated['customer_phone'] ?? null,
-                'customer_id' => $validated['customer_id'] ?? null,
-                'booking_id' => $validated['booking_id'] ?? null,
-                'payment_method' => $validated['payment_method'],
-                'created_by' => auth()->id(),
-                'cash_register_session_id' => $activeSession->id,
-                'notes' => $validated['notes'] ?? null,
-                'payment_status' => 'unpaid',
-            ]);
-
-            // Créer les items et mettre à jour les stocks
-            foreach ($validated['items'] as $item) {
-                $product = $products->get($item['product_id']);
-                $itemTotal = $product->price * $item['quantity'];
-                $totalItems += $item['quantity'];
-                $subtotal += $itemTotal;
-
-                ShopOrderItem::create([
-                    'shop_order_id' => $order->id,
-                    'shop_product_id' => $product->id,
-                    'quantity' => $item['quantity'],
-                    'unit_price' => $product->price,
-                    'item_total' => $itemTotal,
-                ]);
-
-                // Décrémenter le stock
-                $wasAboveThreshold = $product->stock_quantity > $product->reorder_level;
-                $product->decrement('stock_quantity', $item['quantity']);
-
-                // Seul le franchissement du seuil alerte le gérant : un article
-                // déjà bas ne doit pas renotifier à chaque vente suivante.
-                if ($wasAboveThreshold && $product->stock_quantity <= $product->reorder_level) {
-                    $lowStock[] = $product;
-                }
+        if ($encaisser && $validated['payment_method'] === 'cash' && $receivedCents !== null) {
+            $expectedTotal = 0;
+            foreach ($requestedQuantities as $pid => $qty) {
+                $expectedTotal += ($products->get($pid)->price * $qty);
             }
-
-            // Les prix boutique sont des TTC : la TVA est extraite du total,
-            // jamais ajoutée par dessus — le client paie le même montant.
-            $totalAmount = $subtotal;
-            $taxAmount = app(\App\Services\TaxationService::class)->breakdown($totalAmount)->vat;
-
-            // Mettre à jour la commande
-            $order->update([
-                'total_items' => $totalItems,
-                'subtotal' => $subtotal,
-                'tax_amount' => $taxAmount,
-                'total_amount' => $totalAmount,
-            ]);
-
-            // Si room_charge → créer la ligne folio et marquer payé immédiatement
-            if ($validated['payment_method'] === 'room_charge' && $booking) {
-                $folio = FolioItem::create([
-                    'booking_id' => $booking->id,
-                    'customer_id' => $booking->customer_id,
-                    'type' => FolioItem::TYPE_SHOP,
-                    'description' => "Boutique — Commande #{$order->order_number}",
-                    'quantity' => 1,
-                    'unit_price' => (int) $totalAmount,
-                    'total_price' => (int) $totalAmount,
-                    'is_complimentary' => false,
-                    'earns_points' => true,
-                    'recorded_by' => Auth::id(),
-                    'occurred_at' => now(),
-                    'notes' => $order->notes,
+            if ($receivedCents < $expectedTotal) {
+                return back()->withInput()->withErrors([
+                    'amount_received_fcfa' => 'Le montant perçu est insuffisant pour encaisser cette vente.',
                 ]);
+            }
+        }
+
+        // Créer la vente dans une transaction avec verrouillage pessimiste du stock
+        try {
+            $order = DB::transaction(function () use ($validated, $productIds, $activeSession, $booking, $encaisser, &$lowStock) {
+                $lockedProducts = ShopProduct::query()
+                    ->whereIn('id', $productIds)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
+
+                $grouped = [];
+                foreach ($validated['items'] as $item) {
+                    $pid = (int) $item['product_id'];
+                    $grouped[$pid] = ($grouped[$pid] ?? 0) + (int) $item['quantity'];
+                }
+
+                foreach ($grouped as $pid => $qty) {
+                    $product = $lockedProducts->get($pid);
+                    if (! $product || $product->stock_quantity < $qty) {
+                        throw new \RuntimeException('Stock insuffisant pour ' . ($product?->name ?? 'l’article sélectionné') . '.');
+                    }
+                }
+
+                $orderNumber = 'SHOP-' . date('YmdHis') . '-' . Str::random(4);
+                $totalItems = 0;
+                $subtotal = 0;
+
+                $order = ShopOrder::create([
+                    'order_number'             => $orderNumber,
+                    'customer_name'            => $validated['customer_name'],
+                    'customer_phone'           => $validated['customer_phone'] ?? null,
+                    'customer_id'              => $validated['customer_id'] ?? null,
+                    'booking_id'               => $validated['booking_id'] ?? null,
+                    'payment_method'           => $validated['payment_method'],
+                    'created_by'               => auth()->id(),
+                    'cash_register_session_id' => $activeSession->id,
+                    'notes'                    => $validated['notes'] ?? null,
+                    'payment_status'           => 'unpaid',
+                ]);
+
+                // Créer les items et mettre à jour les stocks verrouillés
+                foreach ($grouped as $pid => $qty) {
+                    $product = $lockedProducts->get($pid);
+                    $itemTotal = $product->price * $qty;
+                    $totalItems += $qty;
+                    $subtotal += $itemTotal;
+
+                    ShopOrderItem::create([
+                        'shop_order_id'   => $order->id,
+                        'shop_product_id' => $product->id,
+                        'quantity'        => $qty,
+                        'unit_price'      => $product->price,
+                        'item_total'      => $itemTotal,
+                    ]);
+
+                    $wasAboveThreshold = $product->stock_quantity > $product->reorder_level;
+                    $product->decrement('stock_quantity', $qty);
+
+                    if ($wasAboveThreshold && $product->stock_quantity <= $product->reorder_level) {
+                        $lowStock[] = $product;
+                    }
+                }
+
+                // Les prix boutique sont des TTC : la TVA est extraite du total,
+                // jamais ajoutée par dessus — le client paie le même montant.
+                $totalAmount = $subtotal;
+                $taxAmount = app(\App\Services\TaxationService::class)->breakdown($totalAmount)->vat;
 
                 $order->update([
-                    'folio_item_id' => $folio->id,
-                    'payment_status' => 'paid',
-                    'paid_at' => now(),
+                    'total_items'  => $totalItems,
+                    'subtotal'     => $subtotal,
+                    'tax_amount'   => $taxAmount,
+                    'total_amount' => $totalAmount,
                 ]);
 
-                // Recalculer les totaux du booking
-                app(CheckOutService::class)->recalculateTotals($booking->fresh());
-            }
+                // Si room_charge → créer la ligne folio et marquer payé immédiatement
+                if ($validated['payment_method'] === 'room_charge' && $booking) {
+                    $folio = FolioItem::create([
+                        'booking_id'       => $booking->id,
+                        'customer_id'      => $booking->customer_id,
+                        'type'             => FolioItem::TYPE_SHOP,
+                        'description'      => "Boutique — Commande #{$order->order_number}",
+                        'quantity'         => 1,
+                        'unit_price'       => (int) $totalAmount,
+                        'total_price'      => (int) $totalAmount,
+                        'is_complimentary' => false,
+                        'earns_points'     => true,
+                        'recorded_by'      => Auth::id(),
+                        'occurred_at'      => now(),
+                        'notes'            => $order->notes,
+                    ]);
 
-            return $order;
-        });
+                    $order->update([
+                        'folio_item_id'  => $folio->id,
+                        'payment_status' => 'paid',
+                        'paid_at'        => now(),
+                    ]);
+
+                    app(CheckOutService::class)->recalculateTotals($booking->fresh());
+                } elseif ($encaisser) {
+                    $order->update([
+                        'payment_status' => 'paid',
+                        'paid_at'        => now(),
+                    ]);
+
+                    \App\Models\AuditLog::record(
+                        Auth::id(),
+                        'sensitive_action',
+                        'Encaissement immédiat de ' . number_format($totalAmount / 100, 0, ',', ' ') . " FCFA pour la vente boutique #{$order->order_number}",
+                        'shop',
+                        ['order_id' => $order->id, 'order_number' => $order->order_number, 'amount' => $totalAmount]
+                    );
+                }
+
+                return $order;
+            });
+        } catch (\RuntimeException $e) {
+            return back()->withInput()->withErrors(['items' => $e->getMessage()]);
+        }
 
         foreach ($lowStock as $product) {
             $this->notifier->toRoles(['shop_manager', 'manager'], new ShopProductLowStock($product));
+        }
+
+        if ($encaisser) {
+            $changeCents = ($validated['payment_method'] === 'cash' && $receivedCents !== null)
+                ? max(0, $receivedCents - $order->total_amount)
+                : 0;
+
+            return redirect()->route('shop.orders.create')
+                ->with('success', "Vente #{$order->order_number} encaissée (" . number_format($order->total_amount / 100, 0, ',', ' ') . ' FCFA).')
+                ->with('last_order_id', $order->id)
+                ->with('last_order_number', $order->order_number)
+                ->with('last_change_cents', $changeCents);
         }
 
         return redirect()->route('shop.orders.show', $order)
