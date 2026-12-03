@@ -430,3 +430,46 @@ test('les boutons du catalogue fournisseur sur nouveau bon de commande embarquen
         ->toContain('refreshIcons()')
         ->toContain('Filet de boeuf');
 });
+
+test("le modèle d'impression du bon de commande affiche les 4 signataires (Achats, Contrôle, RAF et DG)", function () {
+    \App\Support\RoleCatalog::sync();
+    $acheteur = makeReplenishmentMembre('purchasing_manager', 'Gaston Ewane');
+    $fournisseur = Supplier::create(['name' => 'Boucherie Moderne Akwa', 'is_active' => true]);
+    $item = StockItem::create([
+        'name'          => 'Lardons fumés',
+        'unit'          => 'kg',
+        'current_stock' => 2,
+        'average_cost'  => 600000,
+        'supplier_id'   => $fournisseur->id,
+        'is_active'     => true,
+    ]);
+    $bon = PurchaseOrder::create([
+        'supplier_id'      => $fournisseur->id,
+        'created_by'       => $acheteur->id,
+        'issuer_signature' => 'Gaston',
+        'status'           => PurchaseOrder::STATUS_DRAFT,
+    ]);
+    PurchaseOrderLine::create([
+        'purchase_order_id' => $bon->id,
+        'stock_item_id'     => $item->id,
+        'quantity_ordered'  => 2,
+        'unit_price'        => 600000,
+    ]);
+    $bon->recalculateTotal();
+
+    foreach ([0, 1] as $prix) {
+        $response = test()->actingAs($acheteur)
+            ->get(route('economat.orders.print', [$bon, 'prix' => $prix]))
+            ->assertOk()
+            ->assertSee('Le Responsable des Achats', false)
+            ->assertSee('Contrôle de gestion', false)
+            ->assertSee('Le Responsable Administratif et Financier (RAF)', false)
+            ->assertSee('Le Directeur Général (DG)', false);
+
+        if ($prix === 0) {
+            $response->assertDontSee('12 000');
+        } else {
+            $response->assertSee('12 000');
+        }
+    }
+});
