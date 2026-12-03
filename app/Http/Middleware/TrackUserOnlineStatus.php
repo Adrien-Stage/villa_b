@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\WorkResume;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -47,9 +48,14 @@ class TrackUserOnlineStatus
                     ], true);
 
                 if ($lastActivityAt && (now()->timestamp - (int) $lastActivityAt) > $maxIdleSeconds) {
+                    $userId = (int) $user->id;
+                    $resumeUrl = WorkResume::resolveFromRequest($request);
+
                     Auth::logout();
                     $request->session()->invalidate();
                     $request->session()->regenerateToken();
+
+                    WorkResume::rememberForUser($request, $userId, $resumeUrl);
 
                     if ($request->expectsJson()) {
                         return response()->json([
@@ -58,7 +64,7 @@ class TrackUserOnlineStatus
                         ], 401);
                     }
 
-                    return redirect()->guest(route('login'))
+                    return redirect()->route('login')
                         ->with('status', 'Votre session a expiré après 20 minutes d\'inactivité. Veuillez vous reconnecter.')
                         ->with('veille', true)
                         ->withErrors([

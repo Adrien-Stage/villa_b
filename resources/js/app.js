@@ -5,6 +5,7 @@ import { createIcons, icons } from 'lucide';
 import articlePicker from './article-picker';
 import bookingTimer from './booking-timer';
 import liveSearch from './live-search';
+import { initWorkPersistence } from './work-persistence';
 
 window.Alpine = Alpine;
 
@@ -265,5 +266,7 @@ document.addEventListener('alpine:init', () => {
 document.addEventListener('DOMContentLoaded', () => {
     window.refreshLucideIcons();
 });
+
+initWorkPersistence();
 
 Alpine.start();
