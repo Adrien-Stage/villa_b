@@ -63,7 +63,9 @@ class DashboardController extends Controller
         // Cash Register Status
         $hasActiveSession = \App\Models\CashRegisterSession::query()
             ->where('user_id', auth()->id())
+            ->where('module', 'shop')
             ->whereNull('closed_at')
+            ->where('status', 'open')
             ->exists();
 
         return view('shop.dashboard.index', compact(

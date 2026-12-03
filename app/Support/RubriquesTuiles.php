@@ -269,10 +269,10 @@ final class RubriquesTuiles
             DutySegregation::CONTROLE_DE_GESTION);
 
         return [
-            ['shop.products.index', 'Articles', 'package', $gestion],
             ['shop.orders.create', 'Vente', 'shopping-cart'],
             ['shop.orders.index', 'Historique', 'history'],
             ['shop.cash_register.index', 'Compta Boutique', 'calculator', $gestion],
+            ['shop.products.index', 'Articles', 'package', $gestion],
             $this->demandes('shop'),
         ];
     }

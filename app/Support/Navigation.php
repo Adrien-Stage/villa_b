@@ -283,8 +283,8 @@ class Navigation
                 'text_color'  => 'text-rose-600',
                 'bg_soft'     => 'bg-rose-50',
                 'border_color'=> 'border-rose-100',
-                'url'         => self::premiereRoutePermise($user, ['shop.products.index', 'shop.orders.index'])
-                    ?? route('shop.products.index'),
+                'url'         => self::premiereRoutePermise($user, ['shop.orders.create', 'shop.orders.index', 'shop.products.index'])
+                    ?? route('shop.orders.index'),
             ];
         }
 
