@@ -5,9 +5,11 @@ import { createIcons, icons } from 'lucide';
 import articlePicker from './article-picker';
 import bookingTimer from './booking-timer';
 import liveSearch from './live-search';
+import { initShopScanner } from './shop-scanner';
 import { initWorkPersistence } from './work-persistence';
 
 window.Alpine = Alpine;
+window.WetchahShopScanner = { init: initShopScanner };
 
 window.refreshLucideIcons = () => createIcons({ icons });
 window.lucide = {

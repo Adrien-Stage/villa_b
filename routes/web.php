@@ -19,7 +19,9 @@ use App\Http\Controllers\RestaurantOrderController;
 use App\Http\Controllers\RestaurantBillingController;
 use App\Http\Controllers\RestaurantPantryController;
 use App\Http\Controllers\ShopProductController;
+use App\Http\Controllers\ShopProductLabelController;
 use App\Http\Controllers\ShopOrderController;
+use App\Http\Controllers\ShopScannerController;
 use App\Http\Controllers\Shop\CashRegisterController;
 use App\Http\Controllers\NotificationController;
 
@@ -1381,6 +1383,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->name('cash_register.index');
         Route::get('/products', [ShopProductController::class, 'index'])->middleware('permission')
             ->name('products.index');
+        Route::get('/products/{product}/etiquette', [ShopProductLabelController::class, 'show'])->whereNumber('product')
+            ->middleware('permission')->name('products.labels');
+        Route::get('/products/{product}/qr', [ShopProductLabelController::class, 'qr'])->whereNumber('product')
+            ->middleware('permission')->name('products.qr');
+        Route::get('/products/{product}/etiquette/pdf', [ShopProductLabelController::class, 'pdf'])->whereNumber('product')
+            ->middleware('permission')->name('products.labels.pdf');
         Route::get('/products-export', [App\Http\Controllers\ShopProductCsvController::class, 'export'])
             ->middleware('permission')->name('products.export');
         Route::get('/orders', [ShopOrderController::class, 'index'])->name('orders.index');
@@ -1405,9 +1413,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/cash-register/close', [CashRegisterController::class, 'close'])
             ->name('cash_register.close.store');
 
-        // Commandes
+        // Commandes & Scanner téléphone
         Route::get('/orders/create', [ShopOrderController::class, 'create'])->name('orders.create');
         Route::post('/orders', [ShopOrderController::class, 'store'])->name('orders.store');
+        Route::post('/scanner/sessions', [ShopScannerController::class, 'createSession'])->name('scanner.session.store');
+        Route::get('/scanner/sessions/{token}/poll', [ShopScannerController::class, 'poll'])->name('scanner.session.poll');
+        Route::get('/scanner/{token}', [ShopScannerController::class, 'show'])->name('scanner.show');
+        Route::post('/scanner/{token}/scan', [ShopScannerController::class, 'scan'])->name('scanner.scan');
         Route::patch('/orders/{order}/paid', [ShopOrderController::class, 'markAsPaid'])->whereNumber('order')
             ->name('orders.paid');
         Route::patch('/orders/{order}/refund', [ShopOrderController::class, 'refund'])->whereNumber('order')

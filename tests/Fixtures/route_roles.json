@@ -3248,11 +3248,51 @@
   "shop_manager",
   "support"
  ],
+ "shop.products.labels": [
+  "admin",
+  "controller",
+  "finance_manager",
+  "manager",
+  "shop_manager",
+  "support"
+ ],
+ "shop.products.labels.pdf": [
+  "admin",
+  "controller",
+  "finance_manager",
+  "manager",
+  "shop_manager",
+  "support"
+ ],
+ "shop.products.qr": [
+  "admin",
+  "controller",
+  "finance_manager",
+  "manager",
+  "shop_manager",
+  "support"
+ ],
  "shop.products.store": [
   "shop_manager"
  ],
  "shop.products.update": [
   "finance_manager",
+  "shop_manager"
+ ],
+ "shop.scanner.scan": [
+  "shop_cashier",
+  "shop_manager"
+ ],
+ "shop.scanner.session.poll": [
+  "shop_cashier",
+  "shop_manager"
+ ],
+ "shop.scanner.session.store": [
+  "shop_cashier",
+  "shop_manager"
+ ],
+ "shop.scanner.show": [
+  "shop_cashier",
   "shop_manager"
  ],
  "support.sessions.index": [
