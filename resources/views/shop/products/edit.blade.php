@@ -4,9 +4,16 @@
 
 @section('content')
 <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-    <div class="mb-8">
-        <h1 class="text-3xl font-bold text-primary">Modifier l'article</h1>
-        <p class="text-secondary mt-1">{{ $product->name }}</p>
+    <div class="mb-8 flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h1 class="text-3xl font-bold text-primary">Modifier l'article</h1>
+            <p class="text-secondary mt-1">{{ $product->name }}</p>
+        </div>
+        <a href="{{ route('shop.products.labels', $product) }}"
+           class="inline-flex items-center gap-2 rounded-lg border border-secondary/30 bg-white px-4 py-2.5 text-xs font-semibold text-primary hover:bg-primary/5">
+            <i data-lucide="qr-code" class="h-4 w-4" aria-hidden="true"></i>
+            QR code & Étiquette
+        </a>
     </div>
 
     <div class="bg-white rounded-lg shadow-sm p-6">
@@ -60,14 +67,25 @@
                 </div>
             </div>
 
-            <!-- Nom -->
-            <div>
-                <label class="block text-sm font-medium text-primary mb-2">Nom de l'article *</label>
-                <input type="text" name="name" required value="{{ $product->name }}"
-                       class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent @error('name') border-red-500 @enderror">
-                @error('name')
-                    <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
-                @enderror
+            <!-- Nom & Code-barres fabricant -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <label class="block text-sm font-medium text-primary mb-2">Nom de l'article *</label>
+                    <input type="text" name="name" required value="{{ old('name', $product->name) }}"
+                           class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent @error('name') border-red-500 @enderror">
+                    @error('name')
+                        <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-primary mb-2">Code-barres fabricant (optionnel)</label>
+                    <input type="text" name="barcode" value="{{ old('barcode', $product->barcode) }}" placeholder="Ex : 3270190020105 (EAN-13)"
+                           class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent @error('barcode') border-red-500 @enderror">
+                    @error('barcode')
+                        <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
             </div>
 
             <!-- Description -->

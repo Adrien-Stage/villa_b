@@ -14,6 +14,7 @@ class ShopProductController extends Controller
 {
     private const MESSAGES = [
         'sku.unique' => 'Ce code article est déjà utilisé : choisissez-en un autre.',
+        'barcode.unique' => 'Ce code-barres est déjà utilisé par un autre article.',
         'shop_category_id.required' => 'Choisissez une catégorie.',
         'name.required' => "Indiquez le nom de l'article.",
         'price.required' => 'Indiquez le prix en FCFA.',
@@ -35,7 +36,8 @@ class ShopProductController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'ilike', "%{$search}%")
                     ->orWhere('description', 'ilike', "%{$search}%")
-                    ->orWhere('sku', 'ilike', "%{$search}%");
+                    ->orWhere('sku', 'ilike', "%{$search}%")
+                    ->orWhere('barcode', 'ilike', "%{$search}%");
             });
         }
 
@@ -84,12 +86,16 @@ class ShopProductController extends Controller
             $request->merge(['sku' => $this->generateSku($tenant->id)]);
         }
 
+        $barcode = trim((string) $request->input('barcode', ''));
+        $request->merge(['barcode' => $barcode !== '' ? $barcode : null]);
+
         $validated = $request->validate([
             'shop_category_id' => 'required|exists:shop_categories,id',
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'image' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:2048',
             'sku' => 'required|string|unique:shop_products,sku',
+            'barcode' => 'nullable|string|max:128|unique:shop_products,barcode',
             'price' => 'required|numeric|min:0',
             'stock_quantity' => 'required|integer|min:0',
             'reorder_level' => 'required|integer|min:0',
@@ -113,10 +119,10 @@ class ShopProductController extends Controller
         // Retirer 'image' du tableau validé (ce n'est pas un champ du modèle)
         unset($validated['image']);
 
-        ShopProduct::create($validated);
+        $product = ShopProduct::create($validated);
 
-        return redirect()->route('shop.products.index')
-            ->with('success', 'Article créé avec succès');
+        return redirect()->route('shop.products.labels', $product)
+            ->with('success', 'Article créé avec succès. Choisissez ci-dessous le QR code seul ou l’impression de l’étiquette complète.');
     }
 
     public function edit(ShopProduct $product): View
@@ -140,12 +146,16 @@ class ShopProductController extends Controller
     {
         $tenant = \App\Models\Tenant::current();
 
+        $barcode = trim((string) $request->input('barcode', ''));
+        $request->merge(['barcode' => $barcode !== '' ? $barcode : null]);
+
         $validated = $request->validate([
             'shop_category_id' => 'required|exists:shop_categories,id',
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'image' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:2048',
             'sku' => 'required|string|unique:shop_products,sku,' . $product->id,
+            'barcode' => 'nullable|string|max:128|unique:shop_products,barcode,' . $product->id,
             'price' => 'required|numeric|min:0',
             'stock_quantity' => 'required|integer|min:0',
             'reorder_level' => 'required|integer|min:0',
