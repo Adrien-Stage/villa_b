@@ -5,6 +5,7 @@ import { createIcons, icons } from 'lucide';
 import articlePicker from './article-picker';
 import bookingTimer from './booking-timer';
 import liveSearch from './live-search';
+import shopCategoryPicker from './shop-category-picker';
 import { initShopScanner } from './shop-scanner';
 import { initWorkPersistence } from './work-persistence';
 
@@ -23,6 +24,9 @@ document.addEventListener('alpine:init', () => {
 
     // Choix d'un article par sa saisie (x-article-picker).
     Alpine.data('articlePicker', articlePicker);
+
+    // Combobox catégorie boutique avec saisie libre et création à la volée.
+    Alpine.data('shopCategoryPicker', shopCategoryPicker);
 
     // Minuteur en direct des séjours en cours (fiche réservation).
     Alpine.data('bookingTimer', bookingTimer);
