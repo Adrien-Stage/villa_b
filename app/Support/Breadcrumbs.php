@@ -108,6 +108,7 @@ class Breadcrumbs
         'create'   => 'Nouveau',
         'edit'     => 'Modifier',
         'show'     => 'Détails',
+        'labels'   => 'Étiquette & QR',
         'print'    => 'Impression',
         'import'   => 'Import',
         'export'   => 'Export',

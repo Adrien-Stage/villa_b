@@ -104,7 +104,7 @@
                 <x-live-search
                     name="search"
                     target="#products-table-container"
-                    placeholder="Nom, SKU..."
+                    placeholder="Nom, SKU, code-barres..."
                     width="w-52"
                 />
             </form>
@@ -190,8 +190,11 @@
                             text-gray-700">Inactif</span>
                     @endif
                 </x-table.cell>
-                @if($peutModifier || $peutSupprimer)
+                @if($peutModifier || $peutSupprimer || $droits->allows(auth()->user(), 'shop.products.labels'))
                     <x-table.actions :label="'Actions pour '.$product->name">
+                        @if($droits->allows(auth()->user(), 'shop.products.labels'))
+                            <x-table.action :href="route('shop.products.labels', $product)" icon="qr-code">QR & Étiquette</x-table.action>
+                        @endif
                         @if($peutModifier)
                             <x-table.action :href="route('shop.products.edit', $product)" icon="pencil">Modifier</x-table.action>
                         @endif
@@ -251,11 +254,19 @@
                             </div>
 
                             {{-- Actions overlay --}}
-                            @if($peutModifier || $peutSupprimer)
+                            @if($peutModifier || $peutSupprimer || $droits->allows(auth()->user(), 'shop.products.labels'))
                             <div class="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent
                                 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-end
                                 justify-end p-3">
                                 <div class="flex gap-1.5">
+                                    @if($droits->allows(auth()->user(), 'shop.products.labels'))
+                                    <a href="{{ route('shop.products.labels', $product) }}"
+                                       class="w-8 h-8 bg-white/90 backdrop-blur-sm rounded-lg flex items-center
+                                           justify-center text-primary hover:bg-white transition-colors shadow-sm"
+                                       title="QR code & Étiquette">
+                                        <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
+                                    </a>
+                                    @endif
                                     @if($peutModifier)
                                     <a href="{{ route('shop.products.edit', $product) }}"
                                        class="w-8 h-8 bg-white/90 backdrop-blur-sm rounded-lg flex items-center

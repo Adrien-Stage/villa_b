@@ -358,6 +358,7 @@ class PermissionCatalog
         'shop.products.import',
         'shop.products.modifier',
         'shop.products.supprimer',
+        'shop.scanner.creer',
         'technique.demandes.assign',
         'technique.demandes.cancel',
         'technique.demandes.complete',
@@ -417,6 +418,8 @@ class PermissionCatalog
             'editions.dossier', 'editions.dossier.print' => 'editions.voir',
             'editions.dossier.export' => 'editions.export',
             'accounting.ledger.suppliers.advance' => 'accounting.ledger.suppliers.pay',
+            'shop.products.labels', 'shop.products.labels.pdf', 'shop.products.qr' => 'shop.products.labels',
+            'shop.scanner.session.store', 'shop.scanner.session.poll', 'shop.scanner.show', 'shop.scanner.scan' => 'shop.scanner.creer',
             default => null,
         };
         if ($droitExplicite !== null) {
@@ -1320,10 +1323,12 @@ class PermissionCatalog
             'shop.products.creer' => ['shop_manager'],
             'shop.products.export' => ['controller', 'manager', 'shop_manager'],
             'shop.products.import' => ['shop_manager'],
+            'shop.products.labels' => ['controller', 'manager', 'shop_manager'],
             // Le responsable financier fixe aussi les prix de la boutique.
             'shop.products.modifier' => ['finance_manager', 'shop_manager'],
             'shop.products.supprimer' => ['shop_manager'],
             'shop.products.voir' => ['controller', 'manager', 'shop_manager'],
+            'shop.scanner.creer' => ['shop_cashier', 'shop_manager'],
 
             // ── Groupes ──
             'groups.addRoom' => ['manager'],

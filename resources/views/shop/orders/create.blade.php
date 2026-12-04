@@ -13,6 +13,19 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+            @droit('shop.scanner.creer')
+                <button type="button"
+                        @click="openScannerModal()"
+                        class="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors"
+                        :class="scannerSession
+                            ? (scannerPaired
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                                : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100')
+                            : 'border-secondary/30 bg-white text-primary hover:bg-primary/5'">
+                    <i data-lucide="smartphone" class="h-3.5 w-3.5" aria-hidden="true"></i>
+                    <span x-text="scannerSession ? (scannerPaired ? 'Téléphone connecté' : 'Appairage en cours…') : 'Téléphone scanner'"></span>
+                </button>
+            @enddroit
             @droit('shop.orders.voir')
                 <a href="{{ route('shop.orders.index') }}"
                    class="inline-flex items-center gap-1.5 rounded-lg border border-secondary/30 bg-white px-3.5 py-2 text-xs font-semibold text-primary hover:bg-primary/5">
@@ -76,7 +89,8 @@
                 <i data-lucide="search" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-primary/40" aria-hidden="true"></i>
                 <input type="text"
                        x-model="productSearch"
-                       placeholder="Recherche article..."
+                       @keydown.enter.prevent="addExactMatchFromSearch()"
+                       placeholder="Recherche article, SKU ou code-barres..."
                        aria-label="Rechercher un article"
                        class="w-full rounded-full border border-secondary/30 bg-accent/5 py-2.5 pl-10 pr-9 text-sm text-primary placeholder-primary/40 outline-none focus:border-primary focus:bg-white">
                 <button type="button"
@@ -300,6 +314,85 @@
             </div>
         </section>
     </form>
+
+    {{-- Bandeau fugace lorsqu'un article est reçu depuis le scanner mobile --}}
+    <div x-show="lastScannedLabel"
+         x-cloak
+         x-transition
+         class="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-900 shadow-lg"
+         role="status">
+        <i data-lucide="scan-line" class="h-4 w-4 text-emerald-700" aria-hidden="true"></i>
+        <span x-text="'Scanné : ' + lastScannedLabel"></span>
+    </div>
+
+    {{-- Modale d'appairage Téléphone = douchette sans fil --}}
+    <div x-show="scannerModalOpen"
+         x-cloak
+         @keydown.escape.window="scannerModalOpen = false"
+         class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+        <div @click.outside="scannerModalOpen = false"
+             class="w-full max-w-md rounded-2xl border border-secondary/20 bg-white p-6 shadow-2xl">
+            <div class="mb-4 flex items-start justify-between gap-3">
+                <div>
+                    <h2 class="font-heading text-lg font-bold text-primary">Téléphone en mode douchette</h2>
+                    <p class="mt-0.5 text-xs text-primary/60">
+                        Flashez ce QR code avec votre téléphone : chaque produit scanné s'ajoutera ici dans le panier.
+                    </p>
+                </div>
+                <button type="button" @click="scannerModalOpen = false"
+                        aria-label="Fermer"
+                        class="rounded-lg p-1 text-primary/50 hover:bg-primary/5 hover:text-primary">
+                    <i data-lucide="x" class="h-4 w-4" aria-hidden="true"></i>
+                </button>
+            </div>
+
+            <template x-if="scannerLoading">
+                <div class="py-12 text-center text-xs text-primary/60">Préparation du QR code d'appairage…</div>
+            </template>
+
+            <template x-if="scannerError">
+                <div class="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700" x-text="scannerError"></div>
+            </template>
+
+            <template x-if="scannerSession && !scannerLoading">
+                <div class="space-y-4">
+                    <div class="flex flex-col items-center rounded-xl border border-dashed border-secondary/30 bg-accent/5 p-5">
+                        <img :src="scannerSession.qr_svg_data_uri" alt="QR code d'appairage téléphone"
+                             class="h-48 w-48 rounded-lg bg-white p-2 shadow-sm">
+                        <span class="mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold"
+                              :class="scannerPaired ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'">
+                            <span class="h-2 w-2 rounded-full" :class="scannerPaired ? 'bg-emerald-600' : 'bg-amber-500 animate-pulse'"></span>
+                            <span x-text="scannerPaired ? 'Téléphone connecté — prêt à scanner' : 'En attente de connexion du téléphone…'"></span>
+                        </span>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <input type="text" readonly :value="scannerSession.scan_url"
+                               class="flex-1 rounded-lg border border-secondary/25 bg-gray-50 px-3 py-2 font-mono text-[11px] text-primary/75">
+                        <button type="button" @click="copyScannerLink()"
+                                class="rounded-lg border border-secondary/30 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5">
+                            <span x-text="copiedLink ? 'Copié' : 'Copier'"></span>
+                        </button>
+                    </div>
+
+                    <p class="text-[11px] text-primary/50">
+                        Astuce : gardez la session active pendant toute la journée ; elle reste connectée même après chaque encaissement.
+                    </p>
+
+                    <div class="flex items-center justify-between border-t border-secondary/15 pt-3">
+                        <button type="button" @click="disconnectScanner()"
+                                class="text-xs font-medium text-red-600 hover:underline">
+                            Déconnecter le téléphone
+                        </button>
+                        <button type="button" @click="createNewScannerSession()"
+                                class="rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white hover:bg-primary/90">
+                            Nouveau QR code
+                        </button>
+                    </div>
+                </div>
+            </template>
+        </div>
+    </div>
 </div>
 
 @push('scripts')
@@ -332,8 +425,19 @@ document.addEventListener('alpine:init', () => {
             paymentMethod: '{{ old('payment_method', 'cash') }}',
             selectedBookingId: '{{ old('booking_id', '') }}',
             selectedCustomerId: '{{ old('customer_id', '') }}',
+            scannerModalOpen: false,
+            scannerLoading: false,
+            scannerError: null,
+            scannerSession: null,
+            scannerPaired: false,
+            scannerLastId: 0,
+            scannerPollTimer: null,
+            lastScannedLabel: '',
+            lastScannedTimer: null,
+            copiedLink: false,
 
             init() {
+                this.restoreScannerSession();
                 window.WetchahWorkResume?.registerAdapter('shopSaleTerminal', {
                     capture: () => {
                         if (
@@ -388,8 +492,145 @@ document.addEventListener('alpine:init', () => {
                 if (!term) return this.products;
                 return this.products.filter(p =>
                     (p.name || '').toLowerCase().includes(term) ||
-                    (p.sku || '').toLowerCase().includes(term)
+                    (p.sku || '').toLowerCase().includes(term) ||
+                    (p.barcode || '').toLowerCase().includes(term)
                 );
+            },
+
+            addExactMatchFromSearch() {
+                const code = this.productSearch.trim().toLowerCase();
+                if (!code) return;
+                const exact = this.products.find(p =>
+                    (p.sku || '').toLowerCase() === code ||
+                    (p.barcode || '').toLowerCase() === code
+                );
+                if (exact) {
+                    this.addProduct(exact);
+                    this.productSearch = '';
+                    this.flashScannedProduct(exact.name);
+                }
+            },
+
+            restoreScannerSession() {
+                try {
+                    const raw = sessionStorage.getItem('wetchah_shop_scanner_session');
+                    if (!raw) return;
+                    const saved = JSON.parse(raw);
+                    if (saved?.token) {
+                        this.scannerSession = saved;
+                        this.startScannerPolling();
+                    }
+                } catch (_) {
+                    sessionStorage.removeItem('wetchah_shop_scanner_session');
+                }
+            },
+
+            async openScannerModal() {
+                this.scannerModalOpen = true;
+                this.$nextTick(() => {
+                    if (window.refreshLucideIcons) window.refreshLucideIcons();
+                });
+                if (!this.scannerSession) {
+                    await this.createNewScannerSession();
+                }
+            },
+
+            async createNewScannerSession() {
+                this.scannerLoading = true;
+                this.scannerError = null;
+                this.stopScannerPolling();
+                try {
+                    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content
+                        || document.querySelector('input[name="_token"]')?.value
+                        || @js(csrf_token());
+                    const res = await fetch(@js(route('shop.scanner.session.store')), {
+                        method: 'POST',
+                        headers: {
+                            Accept: 'application/json',
+                            'X-CSRF-TOKEN': csrfToken,
+                        },
+                    });
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    const data = await res.json();
+                    this.scannerSession = data;
+                    this.scannerPaired = false;
+                    this.scannerLastId = 0;
+                    sessionStorage.setItem('wetchah_shop_scanner_session', JSON.stringify(data));
+                    this.startScannerPolling();
+                } catch (_) {
+                    this.scannerError = 'Impossible de démarrer la session scanner.';
+                } finally {
+                    this.scannerLoading = false;
+                }
+            },
+
+            startScannerPolling() {
+                this.stopScannerPolling();
+                if (!this.scannerSession?.token) return;
+                this.pollScanner();
+                this.scannerPollTimer = setInterval(() => this.pollScanner(), 900);
+            },
+
+            stopScannerPolling() {
+                if (this.scannerPollTimer) {
+                    clearInterval(this.scannerPollTimer);
+                    this.scannerPollTimer = null;
+                }
+            },
+
+            async pollScanner() {
+                if (!this.scannerSession?.token) return;
+                const url = @js(url('/shop/scanner/sessions')) + '/' + encodeURIComponent(this.scannerSession.token) + '/poll?after_id=' + this.scannerLastId;
+                try {
+                    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+                    if (res.status === 404 || res.status === 410 || res.status === 403) {
+                        this.disconnectScanner();
+                        return;
+                    }
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    if (data.active === false) {
+                        this.disconnectScanner();
+                        return;
+                    }
+                    this.scannerPaired = Boolean(data.paired);
+                    if (Array.isArray(data.scans)) {
+                        for (const scan of data.scans) {
+                            if (scan.id > this.scannerLastId) this.scannerLastId = scan.id;
+                            if (scan.product) {
+                                const matched = this.products.find(p => p.id === scan.product.id) || scan.product;
+                                if (!this.products.some(p => p.id === matched.id)) {
+                                    this.products.push(matched);
+                                }
+                                this.addProduct(matched);
+                                this.flashScannedProduct(matched.name);
+                            }
+                        }
+                    }
+                } catch (_) {
+                    // Réessai automatique au cycle suivant
+                }
+            },
+
+            disconnectScanner() {
+                this.stopScannerPolling();
+                this.scannerSession = null;
+                this.scannerPaired = false;
+                this.scannerModalOpen = false;
+                sessionStorage.removeItem('wetchah_shop_scanner_session');
+            },
+
+            copyScannerLink() {
+                if (!this.scannerSession?.scan_url) return;
+                navigator.clipboard?.writeText(this.scannerSession.scan_url);
+                this.copiedLink = true;
+                setTimeout(() => { this.copiedLink = false; }, 1800);
+            },
+
+            flashScannedProduct(name) {
+                this.lastScannedLabel = name;
+                if (this.lastScannedTimer) clearTimeout(this.lastScannedTimer);
+                this.lastScannedTimer = setTimeout(() => { this.lastScannedLabel = ''; }, 2400);
             },
 
             get totalItemsCount() {
