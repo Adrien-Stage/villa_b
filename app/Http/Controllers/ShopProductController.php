@@ -7,6 +7,7 @@ use App\Models\ShopProduct;
 use App\Models\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
@@ -15,7 +16,9 @@ class ShopProductController extends Controller
     private const MESSAGES = [
         'sku.unique' => 'Ce code article est déjà utilisé : choisissez-en un autre.',
         'barcode.unique' => 'Ce code-barres est déjà utilisé par un autre article.',
-        'shop_category_id.required' => 'Choisissez une catégorie.',
+        'shop_category_id.required' => 'Choisissez ou saisissez une catégorie.',
+        'shop_category_id.required_without' => 'Choisissez ou saisissez une catégorie.',
+        'category_name.max' => 'Le nom de la catégorie ne doit pas dépasser 255 caractères.',
         'name.required' => "Indiquez le nom de l'article.",
         'price.required' => 'Indiquez le prix en FCFA.',
         'stock_quantity.required' => 'Indiquez la quantité en stock.',
@@ -67,6 +70,7 @@ class ShopProductController extends Controller
         $tenant = \App\Models\Tenant::current();
         $categories = ShopCategory::query()
             ->orderBy('sort_order')
+            ->orderBy('name')
             ->get();
 
         $nextSku = $this->generateSku($tenant->id);
@@ -86,25 +90,7 @@ class ShopProductController extends Controller
             $request->merge(['sku' => $this->generateSku($tenant->id)]);
         }
 
-        $barcode = trim((string) $request->input('barcode', ''));
-        $request->merge(['barcode' => $barcode !== '' ? $barcode : null]);
-
-        $validated = $request->validate([
-            'shop_category_id' => 'required|exists:shop_categories,id',
-            'name' => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'image' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:2048',
-            'sku' => 'required|string|unique:shop_products,sku',
-            'barcode' => 'nullable|string|max:128|unique:shop_products,barcode',
-            'price' => 'required|numeric|min:0',
-            'stock_quantity' => 'required|integer|min:0',
-            'reorder_level' => 'required|integer|min:0',
-        ], self::MESSAGES);
-
-        // Vérifier que la catégorie appartient au tenant
-        ShopCategory::query()
-            ->where('id', $validated['shop_category_id'])
-            ->firstOrFail();
+        [$validated, $categoryName] = $this->validateProductPayload($request);
 
         // Convertir le prix en centimes
         $validated['price'] = (int)($validated['price'] * 100);
@@ -116,10 +102,14 @@ class ShopProductController extends Controller
             $validated['image_path'] = $request->file('image')->store('shop/products', 'public');
         }
 
-        // Retirer 'image' du tableau validé (ce n'est pas un champ du modèle)
-        unset($validated['image']);
+        // Retirer les champs non persistés sur ShopProduct
+        unset($validated['image'], $validated['category_name']);
 
-        $product = ShopProduct::create($validated);
+        $product = DB::transaction(function () use ($validated, $categoryName) {
+            $validated['shop_category_id'] = $this->resolveCategoryId($validated['shop_category_id'] ?? null, $categoryName);
+
+            return ShopProduct::create($validated);
+        });
 
         return redirect()->route('shop.products.labels', $product)
             ->with('success', 'Article créé avec succès. Choisissez ci-dessous le QR code seul ou l’impression de l’étiquette complète.');
@@ -131,6 +121,7 @@ class ShopProductController extends Controller
 
         $categories = ShopCategory::query()
             ->orderBy('sort_order')
+            ->orderBy('name')
             ->get();
 
         // Format price for display (convert centimes to FCFA)
@@ -146,25 +137,7 @@ class ShopProductController extends Controller
     {
         $tenant = \App\Models\Tenant::current();
 
-        $barcode = trim((string) $request->input('barcode', ''));
-        $request->merge(['barcode' => $barcode !== '' ? $barcode : null]);
-
-        $validated = $request->validate([
-            'shop_category_id' => 'required|exists:shop_categories,id',
-            'name' => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'image' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:2048',
-            'sku' => 'required|string|unique:shop_products,sku,' . $product->id,
-            'barcode' => 'nullable|string|max:128|unique:shop_products,barcode,' . $product->id,
-            'price' => 'required|numeric|min:0',
-            'stock_quantity' => 'required|integer|min:0',
-            'reorder_level' => 'required|integer|min:0',
-        ], self::MESSAGES);
-
-        // Vérifier que la catégorie appartient au tenant
-        ShopCategory::query()
-            ->where('id', $validated['shop_category_id'])
-            ->firstOrFail();
+        [$validated, $categoryName] = $this->validateProductPayload($request, $product);
 
         // Convertir le prix en centimes
         $validated['price'] = (int)($validated['price'] * 100);
@@ -185,10 +158,13 @@ class ShopProductController extends Controller
             $validated['image_path'] = null;
         }
 
-        // Retirer 'image' et 'remove_image' du tableau validé
-        unset($validated['image']);
+        // Retirer les champs non persistés sur ShopProduct
+        unset($validated['image'], $validated['category_name']);
 
-        $product->update($validated);
+        DB::transaction(function () use ($product, $validated, $categoryName) {
+            $validated['shop_category_id'] = $this->resolveCategoryId($validated['shop_category_id'] ?? null, $categoryName);
+            $product->update($validated);
+        });
 
         return redirect()->route('shop.products.index')
             ->with('success', 'Article mis à jour avec succès');
@@ -226,5 +202,66 @@ class ShopProductController extends Controller
             ->max() ?? 0;
 
         return 'ART-' . str_pad($dernier + 1, 6, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Normalise et valide le formulaire d'article boutique (création et édition).
+     *
+     * @return array{0: array<string, mixed>, 1: string}
+     */
+    private function validateProductPayload(Request $request, ?ShopProduct $product = null): array
+    {
+        $barcode = trim((string) $request->input('barcode', ''));
+        $categoryName = trim((string) $request->input('category_name', ''));
+        $request->merge([
+            'barcode' => $barcode !== '' ? $barcode : null,
+            'shop_category_id' => $request->filled('shop_category_id') ? $request->input('shop_category_id') : null,
+            'category_name' => $categoryName !== '' ? $categoryName : null,
+        ]);
+
+        $ignoreSuffix = $product ? ',' . $product->id : '';
+
+        $validated = $request->validate([
+            'shop_category_id' => 'required_without:category_name|nullable|exists:shop_categories,id',
+            'category_name' => 'nullable|string|max:255',
+            'name' => 'required|string|max:255',
+            'description' => 'nullable|string',
+            'image' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:2048',
+            'sku' => 'required|string|unique:shop_products,sku' . $ignoreSuffix,
+            'barcode' => 'nullable|string|max:128|unique:shop_products,barcode' . $ignoreSuffix,
+            'price' => 'required|numeric|min:0',
+            'stock_quantity' => 'required|integer|min:0',
+            'reorder_level' => 'required|integer|min:0',
+        ], self::MESSAGES);
+
+        return [$validated, $categoryName];
+    }
+
+    /**
+     * Retourne l'ID de la catégorie choisie, réutilise une catégorie existante
+     * de même nom (insensible à la casse), ou crée automatiquement la nouvelle.
+     */
+    private function resolveCategoryId(mixed $categoryId, string $categoryName): int
+    {
+        if ($categoryId !== null && $categoryId !== '') {
+            return (int) ShopCategory::query()->whereKey((int) $categoryId)->firstOrFail()->id;
+        }
+
+        $normalizedTarget = mb_strtolower($categoryName);
+        $existing = ShopCategory::query()
+            ->get()
+            ->first(fn (ShopCategory $category) => mb_strtolower(trim($category->name)) === $normalizedTarget);
+
+        if ($existing) {
+            return (int) $existing->id;
+        }
+
+        $created = ShopCategory::create([
+            'name' => $categoryName,
+            'sort_order' => ((int) ShopCategory::max('sort_order')) + 1,
+            'is_active' => true,
+        ]);
+
+        return (int) $created->id;
     }
 }
