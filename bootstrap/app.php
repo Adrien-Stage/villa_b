@@ -49,6 +49,10 @@ return Application::configure(basePath: dirname(__DIR__))
             ->withoutOverlapping();
     })
     ->withMiddleware(function (Middleware $middleware): void {
+        // Fait confiance aux en-têtes X-Forwarded-* (reverse proxy HTTPS / ngrok)
+        // pour générer les URLs d'assets, formulaires et QR codes en HTTPS.
+        $middleware->trustProxies(at: '*');
+
         $middleware->encryptCookies(except: [
             \App\Support\WorkResume::RESET_COOKIE,
         ]);
