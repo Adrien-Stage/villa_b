@@ -420,6 +420,7 @@ class PermissionCatalog
             'accounting.ledger.suppliers.advance' => 'accounting.ledger.suppliers.pay',
             'shop.products.labels', 'shop.products.labels.pdf', 'shop.products.qr' => 'shop.products.labels',
             'shop.scanner.session.store', 'shop.scanner.session.poll', 'shop.scanner.show', 'shop.scanner.scan' => 'shop.scanner.creer',
+            'analytics.occupancy', 'analytics.clients', 'analytics.rankings', 'analytics.export' => 'analytics.voir',
             default => null,
         };
         if ($droitExplicite !== null) {

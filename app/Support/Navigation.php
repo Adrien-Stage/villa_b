@@ -592,7 +592,7 @@ class Navigation
             $prefix = substr($linkRoute, 0, -6);
 
             // Ne pas sur-activer la vue d'ensemble racine si on est sur un sous-module
-            if (in_array($linkRoute, ['economat.index', 'technique.index', 'pilotage.index'], true)) {
+            if (in_array($linkRoute, ['economat.index', 'technique.index', 'pilotage.index', 'analytics.index'], true)) {
                 return $current === $linkRoute;
             }
 
