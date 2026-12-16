@@ -99,6 +99,9 @@ class Breadcrumbs
         'planning'                         => 'Planning des quarts',
         'editions'                         => 'Éditions & Impressions',
         'analytics'                        => 'Tour de contrôle',
+        'analytics.occupancy'              => 'Hébergement & Occupation',
+        'analytics.clients'                => 'Clientèle & Provenance',
+        'analytics.rankings'               => 'Palmarès & Rentabilité',
     ];
 
     /**
