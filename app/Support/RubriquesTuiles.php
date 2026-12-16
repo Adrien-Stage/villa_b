@@ -34,6 +34,12 @@ final class RubriquesTuiles
                 ['pilotage.index', 'Indicateurs de gestion', 'gauge'],
                 ['pilotage.budget.index', 'Budget', 'target'],
             ] : [],
+            'analytics' => $this->droits->allows($this->utilisateur, 'analytics.voir') ? [
+                ['analytics.index', 'Vue d\'ensemble', 'bar-chart-2'],
+                ['analytics.occupancy', 'Hébergement & Occupation', 'bed-double'],
+                ['analytics.clients', 'Clientèle & Provenance', 'users'],
+                ['analytics.rankings', 'Palmarès & Rentabilité', 'trophy'],
+            ] : [],
             'shop' => $this->boutique(),
             'admin' => [
                 ['droits.index', 'Rôles & droits', 'shield-check'],

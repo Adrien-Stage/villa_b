@@ -335,6 +335,20 @@
   "reception_chief",
   "support"
  ],
+ "analytics.clients": [
+  "admin",
+  "controller",
+  "finance_manager",
+  "manager",
+  "support"
+ ],
+ "analytics.export": [
+  "admin",
+  "controller",
+  "finance_manager",
+  "manager",
+  "support"
+ ],
  "analytics.index": [
   "admin",
   "controller",
@@ -342,7 +356,21 @@
   "manager",
   "support"
  ],
+ "analytics.occupancy": [
+  "admin",
+  "controller",
+  "finance_manager",
+  "manager",
+  "support"
+ ],
  "analytics.print": [
+  "admin",
+  "controller",
+  "finance_manager",
+  "manager",
+  "support"
+ ],
+ "analytics.rankings": [
   "admin",
   "controller",
   "finance_manager",

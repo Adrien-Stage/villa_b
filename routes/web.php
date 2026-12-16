@@ -1458,6 +1458,10 @@ Route::middleware(['auth'])->group(function () {
 Route::middleware(['auth', 'permission', 'module:analytics'])->prefix('analytics')->name('analytics.')
     ->group(function () {
     Route::get('/', [\App\Http\Controllers\AnalyticsController::class, 'index'])->name('index');
+    Route::get('/occupation', [\App\Http\Controllers\AnalyticsController::class, 'occupancy'])->name('occupancy');
+    Route::get('/clientele', [\App\Http\Controllers\AnalyticsController::class, 'clients'])->name('clients');
+    Route::get('/palmares', [\App\Http\Controllers\AnalyticsController::class, 'rankings'])->name('rankings');
+    Route::get('/export', [\App\Http\Controllers\AnalyticsController::class, 'export'])->name('export');
     Route::get('/print', [\App\Http\Controllers\AnalyticsController::class, 'print'])->name('print');
 });
 // Routes Breeze (login, register, etc.) — déjà générées, ne pas toucher
