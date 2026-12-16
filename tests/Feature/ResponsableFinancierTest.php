@@ -2,12 +2,14 @@
 
 use App\Models\Role;
 use App\Models\StockItem;
+use App\Models\StockRequisition;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Services\PermissionResolver;
 use App\Support\DutySegregation;
 use App\Support\Navigation;
 use App\Support\PermissionCatalog;
+use App\Support\PointOfSaleCatalog;
 use App\Support\RoleCatalog;
 use App\Support\SettingsTabs;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -140,4 +142,88 @@ test('il voit tous les restaurants et reçoit les alertes de stock', function ()
     app(\App\Services\StockService::class)->recordOut($article->fresh(), 6);
 
     \Illuminate\Support\Facades\Notification::assertSentTo($user, \App\Notifications\StockItemBelowThreshold::class);
+});
+
+test('il consulte les bons de tous les services, mais ne vise et ne valide que ceux de sa comptabilité', function () {
+    PointOfSaleCatalog::sync();
+    activerModules(['economat', 'restaurant', 'comptabilite']);
+
+    $raf = financier();
+
+    $chefCuisinier = User::factory()->create(['name' => 'Chef Paul', 'is_active' => true]);
+    $chefCuisinier->roles()->sync(Role::where('slug', 'restaurant_chief')->pluck('id'));
+
+    $comptable = User::factory()->create(['name' => 'Jean Compta', 'is_active' => true]);
+    $comptable->roles()->sync(Role::where('slug', 'accountant')->pluck('id'));
+
+    $huile = StockItem::create([
+        'name'          => 'Huile végétale 5L',
+        'unit'          => 'bidon',
+        'current_stock' => 20,
+        'average_cost'  => 450000,
+        'is_active'     => true,
+    ]);
+    $papier = StockItem::create([
+        'name'          => 'Ramettes A4',
+        'unit'          => 'ramette',
+        'current_stock' => 30,
+        'average_cost'  => 350000,
+        'is_active'     => true,
+    ]);
+
+    // Le chef cuisinier demande pour la restauration : sa demande part
+    // directement à l'économat, sans visa.
+    $this->actingAs($chefCuisinier)->post(route('economat.requisitions.store'), [
+        'department' => 'restaurant',
+        'purpose'    => 'Service du soir cuisine',
+        'lines'      => [['stock_item_id' => $huile->id, 'quantity' => 2]],
+    ])->assertSessionHasNoErrors();
+    $bonCuisine = StockRequisition::latest('id')->first();
+    expect($bonCuisine->status)->toBe(StockRequisition::STATUS_PENDING);
+
+    // Le comptable demande pour la comptabilité : son RAF doit viser.
+    $this->actingAs($comptable)->post(route('economat.requisitions.store'), [
+        'department' => 'comptabilite',
+        'purpose'    => 'Fournitures de bureau',
+        'lines'      => [['stock_item_id' => $papier->id, 'quantity' => 3]],
+    ])->assertSessionHasNoErrors();
+    $bonCompta = StockRequisition::latest('id')->first();
+    expect($bonCompta->status)->toBe(StockRequisition::STATUS_AWAITING_ENDORSEMENT);
+
+    // Vue globale : il voit les deux services, y compris la cuisine.
+    $this->actingAs($raf)->get(route('economat.requisitions.index'))
+        ->assertOk()
+        ->assertSee('Bons de réquisition &amp; Demandes des services', false)
+        ->assertSee($bonCuisine->number)
+        ->assertSee($bonCompta->number)
+        ->assertSee('Restauration / Cuisine &amp; Bar', false)
+        ->assertSee('Chef Paul')
+        ->assertSee('À viser');
+
+    // Sur un bon d'un autre service : consultation seule, aucune action.
+    $this->get(route('economat.requisitions.show', $bonCuisine))
+        ->assertOk()
+        ->assertSee($bonCuisine->number)
+        ->assertSee('Huile végétale 5L')
+        ->assertDontSee('Viser la demande')
+        ->assertDontSee('Valider la demande')
+        ->assertDontSee('Confirmer la livraison et déstocker')
+        ->assertDontSee('Annuler ce bon de réquisition');
+
+    $this->post(route('economat.requisitions.endorse', $bonCuisine), ['decision' => 'viser'])->assertForbidden();
+    $this->post(route('economat.requisitions.approve', $bonCuisine))->assertSessionHas('access_denied_popup', true);
+    $this->post(route('economat.requisitions.deliver', $bonCuisine))->assertSessionHas('access_denied_popup', true);
+    $this->post(route('economat.requisitions.cancel', $bonCuisine))->assertSessionHas('access_denied_popup', true);
+
+    // Sur un bon de son service, il vise ; la validation reste à l'économat.
+    $this->get(route('economat.requisitions.show', $bonCompta))
+        ->assertOk()
+        ->assertSee('Viser la demande')
+        ->assertDontSee('Valider la demande')
+        ->assertDontSee('Confirmer la livraison et déstocker');
+    $this->post(route('economat.requisitions.endorse', $bonCompta), ['decision' => 'viser'])
+        ->assertSessionHas('success');
+
+    expect($bonCompta->fresh()->status)->toBe(StockRequisition::STATUS_PENDING)
+        ->and($bonCompta->fresh()->endorsed_by)->toBe($raf->id);
 });
