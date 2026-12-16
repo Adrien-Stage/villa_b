@@ -178,12 +178,12 @@ class StockRequisition extends Model
     /**
      * Les demandes qu'une personne hors de l'économat voit : les siennes, et
      * celles des services qu'elle dirige (pour un restaurant, ceux où elle
-     * travaille). L'économat, la direction et le contrôle voient tout : le
-     * contrôleur ne pose pas cette portée.
+     * travaille). L'économat, la direction, le responsable financier et le
+     * contrôle voient tout : le contrôleur ne pose pas cette portée.
      */
     public function scopeVisiblesPour(Builder $query, User $user): Builder
     {
-        if ($user->isAdmin() || $user->exerce(['storekeeper', 'manager', 'controller'])) {
+        if ($user->isAdmin() || $user->exerce(['storekeeper', 'manager', 'controller', 'finance_manager'])) {
             return $query;
         }
 

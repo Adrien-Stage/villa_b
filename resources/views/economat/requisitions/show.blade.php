@@ -148,13 +148,25 @@
     </div>
 
     @php
+        $droits = app(\App\Services\PermissionResolver::class);
+        $utilisateur = auth()->user();
         $lignesManquantes = $requisition->lines->filter(
             fn ($line) => $line->item && $line->item->is_active && ! $line->isServiceable()
         );
         $peutCreerDemandeAchat = $isKeeper
-            && app(\App\Services\PermissionResolver::class)->allows(auth()->user(), 'economat.purchase_requests.creer')
+            && $droits->allows($utilisateur, 'economat.purchase_requests.creer')
             && ($requisition->canBeReviewed() || $requisition->canBeDelivered())
             && $lignesManquantes->isNotEmpty();
+        $peutLivrer = $isKeeper
+            && $requisition->canBeDelivered()
+            && $droits->allows($utilisateur, 'economat.requisitions.deliver');
+        $peutArbitrer = $isKeeper
+            && $requisition->canBeReviewed()
+            && ($droits->allows($utilisateur, 'economat.requisitions.approve')
+                || $droits->allows($utilisateur, 'economat.requisitions.reject'));
+        $peutAnnuler = $requisition->canBeCancelled()
+            && $droits->allows($utilisateur, 'economat.requisitions.cancel')
+            && ($isKeeper || $requisition->requested_by === auth()->id());
     @endphp
 
     @if($peutCreerDemandeAchat)
@@ -179,8 +191,8 @@
     {{-- Articles demandés et formulaire de livraison --}}
     <form
         method="POST"
-        action="{{ $isKeeper && $requisition->canBeDelivered() ? route('economat.requisitions.deliver', $requisition) : '#' }}">
-        @if($isKeeper && $requisition->canBeDelivered()) @csrf @endif
+        action="{{ $peutLivrer ? route('economat.requisitions.deliver', $requisition) : '#' }}">
+        @if($peutLivrer) @csrf @endif
 
         <div class="bg-white border border-secondary/20 rounded-xl overflow-hidden mb-4 shadow-sm">
             <div class="px-5 py-3 border-b border-secondary/20 bg-surface-light/60 flex items-center justify-between">
@@ -200,7 +212,7 @@
                             <th class="px-4 py-3 text-right">Demandé</th>
                             @if($requisition->status === 'delivered')
                                 <th class="px-4 py-3 text-right">Servi</th>
-                            @elseif($isKeeper && $requisition->canBeDelivered())
+                            @elseif($peutLivrer)
                                 <th class="px-4 py-3 text-right">À servir</th>
                             @endif
                             <th class="px-4 py-3 text-right">P.U. CUMP</th>
@@ -256,7 +268,7 @@
                                             {{ rtrim(rtrim(number_format($line->quantity_issued, 3, ',', ' '), '0'), ',') }}
                                         @endif
                                     </td>
-                                @elseif($isKeeper && $requisition->canBeDelivered())
+                                @elseif($peutLivrer)
                                     <td class="px-4 py-3 text-right whitespace-nowrap">
                                         {{-- Servi dans le conditionnement demandé : paquets, cartons… --}}
                                         <input type="number" step="0.001" min="0" max="{{ round((float) ($item?->current_stock ?? 0) / $line->facteur(), 3) }}"
@@ -286,7 +298,7 @@
                             <td class="px-4 py-2.5 text-right font-mono">
                                 {{ rtrim(rtrim(number_format($requisition->lines->sum('quantity_requested'), 3, ',', ' '), '0'), ',') }}
                             </td>
-                            @if($requisition->status === 'delivered' || ($isKeeper && $requisition->canBeDelivered()))
+                            @if($requisition->status === 'delivered' || $peutLivrer)
                                 <td class="px-4 py-2.5 text-right font-mono text-green-700">
                                     {{ $requisition->status === 'delivered' ? rtrim(rtrim(number_format($requisition->lines->sum('quantity_issued'), 3, ',', ' '), '0'), ',') : '—' }}
                                 </td>
@@ -300,7 +312,7 @@
                 </table>
             </div>
 
-            @if($isKeeper && $requisition->canBeDelivered())
+            @if($peutLivrer)
                 <div class="px-5 py-3 border-t border-secondary/20 bg-amber-50/70 flex flex-col sm:flex-row
                     sm:items-center justify-between gap-3">
                     <p class="text-xs text-amber-900">
@@ -364,7 +376,7 @@
     @endif
 
     {{-- Actions de validation par l'économe / manager --}}
-    @if($isKeeper && $requisition->canBeReviewed())
+    @if($peutArbitrer)
         <div class="bg-white border border-secondary/20 rounded-xl p-5 mb-4 shadow-sm" x-data="{ mode: null }">
             <h2 class="text-xs font-bold uppercase tracking-wider text-primary mb-3">Arbitrage du Bon de Réquisition</h2>
             <div class="flex gap-3 mb-3">
@@ -402,7 +414,7 @@
     @endif
 
     {{-- Annulation par le demandeur (ou l'économat) ; le chef, lui, refuse au visa --}}
-    @if($requisition->canBeCancelled() && ($isKeeper || $requisition->requested_by === auth()->id()))
+    @if($peutAnnuler)
         <form
             method="POST"
             action="{{ route('economat.requisitions.cancel', $requisition) }}"
