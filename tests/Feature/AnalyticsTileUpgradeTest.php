@@ -204,7 +204,8 @@ test('la vue d ensemble supporte la plage personnalisee, les banquets et calcule
     $response->assertOk()
         ->assertSee('80 000')
         ->assertSee('100 000') // total = 80 000 + 20 000
-        ->assertSee('100,0%');
+        ->assertSee('100,0%')
+        ->assertSee('aria-label="Légende : RevPAR &amp; ADR"', false);
 
     expect($response->viewData('hotelRevenue'))->toBe(8000000)
         ->and($response->viewData('banquetRevenue'))->toBe(2000000)

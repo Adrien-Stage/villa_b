@@ -23,7 +23,10 @@
     {{-- KPIs Hôteliers --}}
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         <div class="bg-white rounded-xl shadow-sm border border-secondary/15 p-4">
-            <p class="text-[11px] font-semibold text-primary/50 uppercase tracking-wider">Taux d'Occupation</p>
+            <p class="text-[11px] font-semibold text-primary/50 uppercase tracking-wider">
+                Taux d'Occupation
+                <x-kpi-legend label="Taux d'Occupation (TO)" description="Nuitées occupées divisées par la capacité totale des chambres actives vendables (hors travaux)." />
+            </p>
             <p class="text-2xl font-bold text-primary mt-1">
                 {{ $s['rate'] !== null ? number_format($s['rate'], 1, ',', ' ') . '%' : '—' }}
             </p>
@@ -32,7 +35,10 @@
         </div>
 
         <div class="bg-white rounded-xl shadow-sm border border-secondary/15 p-4">
-            <p class="text-[11px] font-semibold text-primary/50 uppercase tracking-wider">ADR (Tarif Moyen)</p>
+            <p class="text-[11px] font-semibold text-primary/50 uppercase tracking-wider">
+                ADR (Tarif Moyen)
+                <x-kpi-legend label="ADR (Average Daily Rate)" description="Prix moyen journalier encaissé par chambre occupée : CA Hébergement / Nuitées vendues." />
+            </p>
             <p class="text-2xl font-bold text-primary mt-1">
                 {{ $s['adr'] !== null ? number_format($s['adr'] / 100, 0, ',', ' ') : '—' }}
                 <span class="text-xs font-normal text-primary/50">FCFA</span>
@@ -42,7 +48,10 @@
         </div>
 
         <div class="bg-white rounded-xl shadow-sm border border-secondary/15 p-4">
-            <p class="text-[11px] font-semibold text-primary/50 uppercase tracking-wider">RevPAR</p>
+            <p class="text-[11px] font-semibold text-primary/50 uppercase tracking-wider">
+                RevPAR
+                <x-kpi-legend label="RevPAR (Revenue Per Available Room)" description="Revenu hébergement rapporté à l'ensemble des chambres vendables, occupées ou non. Mesure la performance tarif × remplissage." />
+            </p>
             <p class="text-2xl font-bold text-primary mt-1">
                 {{ $s['revpar'] !== null ? number_format($s['revpar'] / 100, 0, ',', ' ') : '—' }}
                 <span class="text-xs font-normal text-primary/50">FCFA</span>
@@ -52,7 +61,10 @@
         </div>
 
         <div class="bg-white rounded-xl shadow-sm border border-secondary/15 p-4">
-            <p class="text-[11px] font-semibold text-primary/50 uppercase tracking-wider">TRevPAR</p>
+            <p class="text-[11px] font-semibold text-primary/50 uppercase tracking-wider">
+                TRevPAR
+                <x-kpi-legend label="TRevPAR (Total RevPAR)" description="Chiffre d'affaires total de l'hôtel (hébergement, restaurant, boutique, banquets) divisé par le total des nuitées disponibles." />
+            </p>
             <p class="text-2xl font-bold text-primary mt-1">
                 {{ $s['trevpar'] !== null ? number_format($s['trevpar'] / 100, 0, ',', ' ') : '—' }}
                 <span class="text-xs font-normal text-primary/50">FCFA</span>
@@ -62,7 +74,10 @@
         </div>
 
         <div class="bg-white rounded-xl shadow-sm border border-secondary/15 p-4">
-            <p class="text-[11px] font-semibold text-primary/50 uppercase tracking-wider">Durée Moy. Séjour</p>
+            <p class="text-[11px] font-semibold text-primary/50 uppercase tracking-wider">
+                Durée Moy. Séjour
+                <x-kpi-legend label="DMS / ALOS" description="Durée Moyenne de Séjour (Average Length of Stay) : nombre moyen de nuits par réservation active sur la période." />
+            </p>
             <p class="text-2xl font-bold text-primary mt-1">
                 {{ number_format($occupancy['avg_stay'], 1, ',', ' ') }}
                 <span class="text-xs font-normal text-primary/50">nuits</span>
@@ -72,7 +87,10 @@
         </div>
 
         <div class="bg-white rounded-xl shadow-sm border border-secondary/15 p-4">
-            <p class="text-[11px] font-semibold text-primary/50 uppercase tracking-wider">Annulations & Gratuités</p>
+            <p class="text-[11px] font-semibold text-primary/50 uppercase tracking-wider">
+                Annulations & Gratuités
+                <x-kpi-legend label="Manque à gagner & No-Show" description="No-Show = client confirmé non présenté sans annulation. Gratuités = séjours offerts valorisés au tarif normal." />
+            </p>
             <p class="text-lg font-bold text-primary mt-1">
                 {{ $c['cancelled_count'] }} annul. / {{ $c['no_show_count'] }} no-show
             </p>

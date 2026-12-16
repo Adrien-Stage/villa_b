@@ -32,7 +32,10 @@
         <div class="bg-white rounded-xl shadow-sm border border-secondary/15 p-5 relative overflow-hidden">
             <div class="flex justify-between items-start gap-2">
                 <div>
-                    <p class="text-[11px] font-semibold text-primary/50 uppercase tracking-wider">CA Global</p>
+                    <p class="text-[11px] font-semibold text-primary/50 uppercase tracking-wider">
+                        CA Global
+                        <x-kpi-legend label="CA Global" description="Somme des encaissements validés : Hébergement, Restaurant, Boutique et Banquets sur la période." />
+                    </p>
                     <h3 class="text-xl font-bold text-primary mt-1">
                         {{ number_format($totalRevenue / 100, 0, ',', ' ') }}
                         <span class="text-xs font-normal text-primary/50">FCFA</span>
@@ -214,7 +217,10 @@
                 </div>
                 @include('analytics.partials.delta-badge', ['value' => $deltas['occupancy'], 'suffix' => ' pts'])
             </div>
-            <p class="text-xs text-primary/50 uppercase tracking-wider font-medium mt-3">Taux d'Occupation</p>
+            <p class="text-xs text-primary/50 uppercase tracking-wider font-medium mt-3">
+                Taux d'Occupation
+                <x-kpi-legend label="Taux d'Occupation (TO)" description="Part des chambres vendues sur le parc disponible : (Nuitées vendues / Nuitées vendables) × 100." />
+            </p>
             <p class="text-2xl font-bold text-primary mt-0.5">
                 {{ $occupancySummary['rate'] !== null ? number_format($occupancySummary['rate'], 1, ',', ' ') . '%' : '—' }}
             </p>
@@ -232,7 +238,10 @@
                 </div>
                 @include('analytics.partials.delta-badge', ['value' => $deltas['revpar']])
             </div>
-            <p class="text-xs text-primary/50 uppercase tracking-wider font-medium mt-3">RevPAR / ADR</p>
+            <p class="text-xs text-primary/50 uppercase tracking-wider font-medium mt-3">
+                RevPAR / ADR
+                <x-kpi-legend label="RevPAR & ADR" description="RevPAR = Revenu hébergement / Chambres vendables totales. ADR = Tarif moyen réel d'une nuitée vendue." />
+            </p>
             <p class="text-2xl font-bold text-primary mt-0.5">
                 {{ $occupancySummary['revpar'] !== null ? number_format($occupancySummary['revpar'] / 100, 0, ',', ' ') : '—' }}
                 <span class="text-xs font-normal text-primary/50">FCFA</span>

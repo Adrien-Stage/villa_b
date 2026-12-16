@@ -24,7 +24,10 @@
         </div>
 
         <div class="bg-white rounded-xl shadow-sm border border-secondary/15 p-5">
-            <p class="text-xs font-semibold text-primary/50 uppercase tracking-wider">Clients récurrents vs nouveaux</p>
+            <p class="text-xs font-semibold text-primary/50 uppercase tracking-wider">
+                Clients récurrents vs nouveaux
+                <x-kpi-legend label="Taux de rétention" description="Pourcentage de clients actifs sur la période ayant déjà effectué au moins 2 séjours non annulés dans l'établissement." />
+            </p>
             <p class="text-2xl font-bold text-primary mt-1">
                 {{ $k['recurring_customers'] }}
                 <span class="text-sm font-normal text-primary/50">récurrents / {{ $k['new_customers'] }} nouveaux</span>
@@ -33,7 +36,10 @@
         </div>
 
         <div class="bg-white rounded-xl shadow-sm border border-secondary/15 p-5">
-            <p class="text-xs font-semibold text-primary/50 uppercase tracking-wider">Part des séjours fidèles</p>
+            <p class="text-xs font-semibold text-primary/50 uppercase tracking-wider">
+                Part des séjours fidèles
+                <x-kpi-legend label="Séjours fidèles" description="Proportion des séjours de la période réalisée par des clients récurrents (≥ 2 visites)." />
+            </p>
             <p class="text-2xl font-bold text-primary mt-1">{{ number_format($k['recurring_stays_share'], 1, ',', ' ') }}%</p>
             <p class="text-xs text-primary/50 mt-1">Séjours effectués par des clients ≥ 2 visites</p>
         </div>

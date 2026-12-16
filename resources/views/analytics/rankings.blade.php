@@ -29,7 +29,10 @@
                         <th class="px-5 py-3 text-right font-semibold">Volume</th>
                         <th class="px-5 py-3 text-right font-semibold">Chiffre d'affaires</th>
                         <th class="px-5 py-3 text-right font-semibold">Coût direct estimé</th>
-                        <th class="px-5 py-3 text-right font-semibold">Marge brute estimée</th>
+                        <th class="px-5 py-3 text-right font-semibold">
+                            Marge brute estimée
+                            <x-kpi-legend label="Marge brute estimée" description="Chiffre d'affaires moins le coût matière / fiche technique configuré. Reste vide si aucun coût n'est saisi." />
+                        </th>
                         <th class="px-5 py-3 text-right font-semibold">Taux marge</th>
                     </tr>
                 </thead>
