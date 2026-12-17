@@ -31,8 +31,10 @@ use Illuminate\View\View;
  * Demandes des départements à l'économat.
  *
  * Un membre d'un service demande ; son chef vise ; l'économe valide puis
- * livre. L'économe (et la direction) voient toutes les demandes ; un chef
- * voit les siennes et celles de son service ; un membre, les siennes.
+ * livre. L'économe, la direction, le responsable financier et le contrôle
+ * voient toutes les demandes ; un chef voit les siennes et celles de son
+ * service ; un membre, les siennes. Seul le chef du service (ou la
+ * direction) vise ses demandes, et seul l'économat valide et livre.
  */
 class StockRequisitionController extends Controller
 {
@@ -484,15 +486,20 @@ class StockRequisitionController extends Controller
 
     /**
      * Vue globale sur les demandes : le magasin (chef économe et magasinier),
-     * la direction, et le contrôle — contrôleur de gestion, auditeur
-     * qualité, administrateur. Les autres ne voient que leurs demandes.
+     * la direction, le responsable financier et le contrôle — contrôleur de
+     * gestion, auditeur qualité, administrateur. Les autres ne voient que
+     * leurs demandes.
+     *
+     * Cette vue ne donne pas le droit d'agir : le responsable financier
+     * consulte tous les services, mais ne vise que les demandes du sien et
+     * ne valide ni ne livre rien (les droits d'action restent à l'économat).
      */
     private function isStoreKeeper(): bool
     {
         $user = Auth::user();
 
         return $user->isAdmin()
-            || $user->exerce(['storekeeper', 'manager', 'controller']);
+            || $user->exerce(['storekeeper', 'manager', 'controller', 'finance_manager']);
     }
 
     /** Traiter une demande pose le droit de son geste : approuver, refuser, servir. */

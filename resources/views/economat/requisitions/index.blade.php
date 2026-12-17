@@ -46,14 +46,14 @@
 
     {{-- 4 Cartes KPI Synthèse des Bons --}}
     @if(isset($stats))
-        <div class="grid grid-cols-2 {{ $viseur && !$isKeeper ? 'lg:grid-cols-5' : 'lg:grid-cols-4' }} gap-3 sm:gap-4 mb-6">
+        <div class="grid grid-cols-2 {{ $viseur ? 'lg:grid-cols-5' : 'lg:grid-cols-4' }} gap-3 sm:gap-4 mb-6">
             <div class="bg-white rounded-xl border border-secondary/20 p-4 shadow-sm">
                 <p class="text-[11px] font-semibold uppercase tracking-wider text-primary/50">Total des bons</p>
                 <p class="text-2xl font-bold font-mono text-primary mt-1">{{ $stats['total'] }}</p>
                 <p class="text-xs text-primary/45 mt-1">Bons émis sur le périmètre</p>
             </div>
 
-            @if($viseur && !$isKeeper)
+            @if($viseur)
                 <a
                     href="{{ route('economat.requisitions.index', ['statut' => 'awaiting_endorsement']) }}"
                     class="bg-white rounded-xl border p-4 shadow-sm transition-colors {{ $stats['a_viser'] > 0 ? 'border-amber-300 hover:bg-amber-50' : 'border-secondary/20' }}">
