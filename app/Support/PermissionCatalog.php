@@ -145,6 +145,7 @@ class PermissionCatalog
         'economat.items.import',
         'economat.items.modifier',
         'economat.items.opening',
+        'economat.items.policy.modifier',
         'economat.items.supprimer',
         'economat.items.suppliers.link',
         'economat.items.suppliers.unlink',
@@ -1116,6 +1117,7 @@ class PermissionCatalog
             'economat.items.import' => ['purchasing_manager'],
             'economat.items.modifier' => ['controller'],
             'economat.items.opening' => ['controller'],
+            'economat.items.policy.modifier' => ['controller', 'econome', 'manager', 'purchasing_manager'],
             'economat.items.supprimer' => ['controller'],
             // Le prix d'un article chez un fournisseur : seul le contrôleur
             // de gestion le modifie ou le délie (Constat S7).

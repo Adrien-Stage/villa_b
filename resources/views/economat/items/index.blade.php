@@ -200,7 +200,8 @@
                 <x-table.cell align="right" nowrap>
                     <span class="inline-flex items-center gap-1.5">
                         <span
-                            class="h-2 w-2 rounded-full {{ $level === 'out' ? 'bg-red-500' : ($level === 'low' ? 'bg-amber-500' : 'bg-green-500') }}"
+                            class="h-2 w-2 rounded-full {{ in_array($level, ['out', 'safety'], true) ? 'bg-red-500' : ($level === 'low' ? 'bg-amber-500' : 'bg-green-500') }}"
+                            title="{{ $level === 'safety' ? 'Sous le stock de sécurité' : ($level === 'low' ? 'Sous le stock d’alerte' : ($level === 'out' ? 'Rupture de stock' : 'Stock normal')) }}"
                             aria-hidden="true"></span>
                         <span class="font-medium text-primary font-mono">{{ rtrim(rtrim(number_format($item->current_stock, 3, ',', ' '), '0'), ',') }}</span>
                     </span>

@@ -29,8 +29,8 @@
             @php $level = $item->stockLevel(); $decompose = $item->stockDecompose(); @endphp
             <div class="text-right space-y-2">
                 <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-semibold
-                    {{ $level === 'out' ? 'bg-red-50 text-red-700' : ($level === 'low' ? 'bg-amber-50 text-amber-700' : 'bg-green-50 text-green-700') }}">
-                    <span class="h-2 w-2 rounded-full {{ $level === 'out' ? 'bg-red-500' : ($level === 'low' ? 'bg-amber-500' : 'bg-green-500') }}"></span>
+                    {{ in_array($level, ['out', 'safety'], true) ? 'bg-red-50 text-red-700' : ($level === 'low' ? 'bg-amber-50 text-amber-700' : 'bg-green-50 text-green-700') }}">
+                    <span class="h-2 w-2 rounded-full {{ in_array($level, ['out', 'safety'], true) ? 'bg-red-500' : ($level === 'low' ? 'bg-amber-500' : 'bg-green-500') }}"></span>
                     {{ rtrim(rtrim(number_format($item->current_stock, 3, ',', ' '), '0'), ',') }} {{ $item->unit }}
                 </span>
                 @if($decompose)
@@ -49,8 +49,8 @@
 
         <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-6">
             <div class="bg-gray-50 rounded-lg p-3">
-                <p class="text-[11px] uppercase tracking-wider text-primary/50">Seuil d'alerte</p>
-                <p class="text-base font-bold text-primary mt-1">{{ rtrim(rtrim(number_format($item->min_stock, 3, ',', ' '), '0'), ',') }}</p>
+                <p class="text-[11px] uppercase tracking-wider text-primary/50">Stock d'alerte (SA)</p>
+                <p class="text-base font-bold text-primary mt-1">{{ rtrim(rtrim(number_format($item->alertStockLevel(), 3, ',', ' '), '0'), ',') }}</p>
             </div>
             <div class="bg-gray-50 rounded-lg p-3">
                 <p class="text-[11px] uppercase tracking-wider text-primary/50">Coût moyen (CUMP)</p>
@@ -70,6 +70,104 @@
                 <p class="text-base font-bold text-primary mt-1">{{ number_format($item->stockValue() / 100, 0, ',', ' ') }} <span class="text-xs text-primary/40">F</span></p>
             </div>
         </div>
+
+        <section class="mt-5 rounded-xl border border-secondary/20 bg-surface-light/30 p-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-sm font-semibold text-primary">Politique de réapprovisionnement</h2>
+                    <p class="mt-1 text-xs text-primary/60">
+                        SA = SS + consommation moyenne par jour × délai de livraison convenu.
+                    </p>
+                </div>
+                @if($item->usesCalculatedAlertStock())
+                    <span class="rounded-full bg-green-50 px-2.5 py-1 text-[11px] font-semibold text-green-700">
+                        SA calculé : {{ rtrim(rtrim(number_format($item->alertStockLevel(), 3, ',', ' '), '0'), ',') }} {{ $item->unit }}
+                    </span>
+                @else
+                    <span class="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
+                        Seuil historique utilisé
+                    </span>
+                @endif
+            </div>
+
+            <div class="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+                <p class="rounded-lg bg-white px-3 py-2 text-primary/70">
+                    SS : <strong class="text-primary">{{ $item->safety_stock === null ? '—' : rtrim(rtrim(number_format((float) $item->safety_stock, 3, ',', ' '), '0'), ',') }} {{ $item->unit }}</strong>
+                </p>
+                <p class="rounded-lg bg-white px-3 py-2 text-primary/70">
+                    Consommation/j : <strong class="text-primary">{{ $item->average_daily_consumption === null ? '—' : rtrim(rtrim(number_format((float) $item->average_daily_consumption, 3, ',', ' '), '0'), ',') }} {{ $item->unit }}</strong>
+                </p>
+                <p class="rounded-lg bg-white px-3 py-2 text-primary/70">
+                    Délai : <strong class="text-primary">{{ $item->supplierDeliveryLeadTimeDays() === null ? 'Non défini' : $item->supplierDeliveryLeadTimeDays() . ' j' }}</strong>
+                </p>
+                <p class="rounded-lg bg-white px-3 py-2 text-primary/70">
+                    Stock cible : <strong class="text-primary">{{ rtrim(rtrim(number_format($item->targetStockLevel(), 3, ',', ' '), '0'), ',') }} {{ $item->unit }}</strong>
+                </p>
+            </div>
+
+            @droit('economat.items.policy.modifier')
+                <form method="POST" action="{{ route('economat.items.policy.modifier', $item) }}"
+                    class="mt-4 border-t border-secondary/15 pt-4">
+                    @csrf
+                    @method('PUT')
+                    <p class="mb-3 text-xs text-primary/60">
+                        Renseignez ensemble SS et consommation moyenne. Le délai saisi ici prévaut sur celui du
+                        fournisseur; sans délai, le seuil historique reste actif.
+                    </p>
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <div>
+                            <label for="stock-safety-{{ $item->id }}" class="mb-1 block text-xs font-medium text-primary/70">
+                                Stock de sécurité (SS)
+                            </label>
+                            <input id="stock-safety-{{ $item->id }}" name="safety_stock" type="number" min="0"
+                                max="999999999" step="0.001"
+                                value="{{ old('safety_stock', $item->safety_stock) }}"
+                                class="w-full rounded-lg border border-secondary/30 bg-white px-3 py-2 text-sm text-primary focus:border-primary focus:outline-none">
+                            @error('safety_stock')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                        </div>
+                        <div>
+                            <label for="stock-daily-use-{{ $item->id }}" class="mb-1 block text-xs font-medium text-primary/70">
+                                Consommation moyenne par jour
+                            </label>
+                            <input id="stock-daily-use-{{ $item->id }}" name="average_daily_consumption" type="number"
+                                min="0" max="999999999" step="0.001"
+                                value="{{ old('average_daily_consumption', $item->average_daily_consumption) }}"
+                                class="w-full rounded-lg border border-secondary/30 bg-white px-3 py-2 text-sm text-primary focus:border-primary focus:outline-none">
+                            @error('average_daily_consumption')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                        </div>
+                        <div>
+                            <label for="stock-lead-time-{{ $item->id }}" class="mb-1 block text-xs font-medium text-primary/70">
+                                Délai convenu (jours)
+                            </label>
+                            <input id="stock-lead-time-{{ $item->id }}" name="supplier_delivery_lead_time_days"
+                                type="number" min="0" max="365" step="1"
+                                value="{{ old('supplier_delivery_lead_time_days', $item->supplier_delivery_lead_time_days) }}"
+                                class="w-full rounded-lg border border-secondary/30 bg-white px-3 py-2 text-sm text-primary focus:border-primary focus:outline-none">
+                            @error('supplier_delivery_lead_time_days')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                        </div>
+                        <div>
+                            <label for="stock-target-{{ $item->id }}" class="mb-1 block text-xs font-medium text-primary/70">
+                                Stock cible / habituel
+                            </label>
+                            <input id="stock-target-{{ $item->id }}" name="target_stock" type="number" min="0"
+                                max="999999999" step="0.001"
+                                value="{{ old('target_stock', $item->target_stock) }}"
+                                class="w-full rounded-lg border border-secondary/30 bg-white px-3 py-2 text-sm text-primary focus:border-primary focus:outline-none">
+                            @error('target_stock')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                        </div>
+                    </div>
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+                        <p class="text-[11px] text-primary/50">
+                            Exemple : SS 50 + 5/j × 10 j = SA 100; cible 250. Cible vide : 2 × SA.
+                        </p>
+                        <button type="submit"
+                            class="inline-flex min-h-10 items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-surface-dark">
+                            Enregistrer la politique
+                        </button>
+                    </div>
+                </form>
+            @enddroit
+        </section>
 
         {{-- Où trouver l'article : l'économat le range, et le déplace d'une zone à l'autre. --}}
         <div class="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-secondary/15 px-4 py-3">

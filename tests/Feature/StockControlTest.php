@@ -155,6 +155,114 @@ test('la generation des propositions de commande calcule les quantites pour atte
         ->and($sug['supplier']->id)->toBe($supplier->id);
 });
 
+test('le SA se calcule depuis le SS, la consommation et le délai fournisseur et la proposition couvre ce délai', function () {
+    createTestUser('econome');
+    $supplier = Supplier::create([
+        'name' => 'Fournisseur de riz',
+        'delivery_lead_time_days' => 20,
+        'is_active' => true,
+    ]);
+    $item = StockItem::create([
+        'name' => 'Riz',
+        'unit' => 'kg',
+        'current_stock' => 100,
+        'safety_stock' => 50,
+        'average_daily_consumption' => 5,
+        'target_stock' => 250,
+        'supplier_id' => $supplier->id,
+        'is_active' => true,
+    ]);
+    $item->suppliers()->attach($supplier->id, ['delivery_lead_time_days' => 10]);
+    $itemAboveAlert = StockItem::create([
+        'name' => 'Riz en réserve',
+        'unit' => 'kg',
+        'current_stock' => 125,
+        'safety_stock' => 50,
+        'average_daily_consumption' => 5,
+        'target_stock' => 250,
+        'supplier_id' => $supplier->id,
+        'is_active' => true,
+    ]);
+    $itemAboveAlert->suppliers()->attach($supplier->id, ['delivery_lead_time_days' => 10]);
+
+    expect($item->alertStockLevel())->toBe(100.0)
+        ->and($item->isBelowThreshold())->toBeTrue()
+        ->and($item->isBelowSafetyStock())->toBeFalse()
+        ->and(StockItem::query()->belowThreshold()->pluck('id'))->toContain($item->id)
+        ->not->toContain($itemAboveAlert->id);
+
+    $suggestion = app(StockControlService::class)->generateOrderSuggestions()[0];
+
+    expect($suggestion['delivery_lead_time_days'])->toBe(10)
+        ->and($suggestion['projected_stock_at_delivery'])->toBe(50.0)
+        ->and($suggestion['target_stock'])->toBe(250.0)
+        ->and($suggestion['suggested_quantity'])->toBe(200.0);
+});
+
+test('l’économe peut régler une politique valide et le système refuse un stock cible inférieur au SA', function () {
+    createTestUser('econome');
+    $supplier = Supplier::create([
+        'name' => 'Fournisseur de riz',
+        'delivery_lead_time_days' => 5,
+        'is_active' => true,
+    ]);
+    $item = StockItem::create([
+        'name' => 'Riz',
+        'unit' => 'kg',
+        'current_stock' => 100,
+        'min_stock' => 20,
+        'supplier_id' => $supplier->id,
+        'is_active' => true,
+    ]);
+    $route = route('economat.items.policy.modifier', $item);
+
+    $this->put($route, [
+        'safety_stock' => 50,
+        'average_daily_consumption' => 5,
+        'target_stock' => 250,
+        'supplier_delivery_lead_time_days' => 10,
+    ])->assertRedirect()->assertSessionHas('success');
+
+    expect($item->fresh()->alertStockLevel())->toBe(100.0)
+        ->and((float) $item->fresh()->target_stock)->toBe(250.0);
+
+    $this->put($route, [
+        'safety_stock' => 50,
+        'average_daily_consumption' => 5,
+        'target_stock' => 99,
+        'supplier_delivery_lead_time_days' => 10,
+    ])->assertSessionHasErrors('target_stock');
+
+    expect((float) $item->fresh()->target_stock)->toBe(250.0);
+});
+
+test('effacer un délai personnalisé sans délai fournisseur ne réutilise pas la valeur précédente', function () {
+    createTestUser('econome');
+    $item = StockItem::create([
+        'name' => 'Riz',
+        'unit' => 'kg',
+        'current_stock' => 100,
+        'is_active' => true,
+    ]);
+    $route = route('economat.items.policy.modifier', $item);
+
+    $this->put($route, [
+        'safety_stock' => 50,
+        'average_daily_consumption' => 5,
+        'target_stock' => 250,
+        'supplier_delivery_lead_time_days' => 10,
+    ])->assertRedirect()->assertSessionHas('success');
+
+    $this->put($route, [
+        'safety_stock' => 50,
+        'average_daily_consumption' => 5,
+        'target_stock' => 250,
+        'supplier_delivery_lead_time_days' => null,
+    ])->assertSessionHasErrors('safety_stock');
+
+    expect($item->fresh()->supplier_delivery_lead_time_days)->toBe(10);
+});
+
 test('la creation de demande d achat depuis les propositions genere une vraie PurchaseRequest', function () {
     $user = createTestUser('econome');
 

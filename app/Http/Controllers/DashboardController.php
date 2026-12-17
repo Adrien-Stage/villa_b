@@ -63,6 +63,7 @@ class DashboardController extends Controller
                 ];
             }
             $panels['economat_alerts'] = StockItem::active()->belowThreshold()
+                ->with(['supplier', 'suppliers'])
                 ->orderBy('current_stock')
                 ->take(5)
                 ->get();
@@ -480,6 +481,7 @@ class DashboardController extends Controller
                     ];
                 }
                 $panels['economat_alerts'] = StockItem::active()->belowThreshold()
+                    ->with(['supplier', 'suppliers'])
                     ->orderBy('current_stock')
                     ->take(5)
                     ->get();

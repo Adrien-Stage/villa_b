@@ -144,9 +144,11 @@ class StockService
         // Renseigné dans la transaction, consommé après : l'alerte ne part
         // qu'une fois le déstockage réellement acquis en base.
         $crossedThreshold = null;
+        $crossedSafetyStock = null;
+        $reachedOutOfStock = null;
 
         $movement = DB::transaction(function () use ($item, $quantity, $sourceType, $sourceId, $reason, $niveau,
-            &$crossedThreshold) {
+            &$crossedThreshold, &$crossedSafetyStock, &$reachedOutOfStock) {
             $item = StockItem::lockForUpdate()->find($item->id);
             $this->ensureStoreNotFrozen($sourceType);
 
@@ -159,7 +161,9 @@ class StockService
                 );
             }
 
-            $wasAboveThreshold = !$item->isBelowThreshold();
+            $wasAboveThreshold = ! $item->isBelowThreshold();
+            $wasAboveSafetyStock = ! $item->isBelowSafetyStock();
+            $wasInStock = ! $item->isOutOfStock();
             $lots = app(StockLotAllocation::class)->consume($item, $quantity);
             $avant = (float) $item->current_stock;
             $newQty = $avant - $quantity;
@@ -171,18 +175,30 @@ class StockService
             if ($wasAboveThreshold && $item->isBelowThreshold()) {
                 $crossedThreshold = $item;
             }
+            if ($wasAboveSafetyStock && $item->isBelowSafetyStock()) {
+                $crossedSafetyStock = $item;
+            }
+            if ($wasInStock && $item->isOutOfStock()) {
+                $reachedOutOfStock = $item;
+            }
 
             return $this->log($item, StockMovement::TYPE_OUT, -$quantity, $item->average_cost, $sourceType, $sourceId,
                 $reason, $etat, $lots === [] ? null : ['lot_allocations' => $lots]);
         });
 
-        if ($crossedThreshold) {
+        if ($crossedThreshold || $reachedOutOfStock) {
             // afterCommit : ce service peut être appelé depuis une transaction
             // englobante (livraison d'une demande). On n'alerte pas sur un
             // déstockage qui finirait par être annulé.
             DB::afterCommit(fn () => app(Notifier::class)
                 ->toRoles(['econome', 'manager', 'finance_manager', 'purchasing_manager'],
-                    new StockItemBelowThreshold($crossedThreshold)));
+                    new StockItemBelowThreshold($crossedThreshold ?? $reachedOutOfStock)));
+        }
+
+        if ($crossedSafetyStock) {
+            DB::afterCommit(fn () => app(Notifier::class)
+                ->toRoles(['econome', 'manager', 'finance_manager', 'purchasing_manager'],
+                    new StockItemBelowThreshold($crossedSafetyStock, StockItemBelowThreshold::STAGE_SAFETY)));
         }
 
         return $movement;
@@ -306,9 +322,11 @@ class StockService
         }
 
         $crossedThreshold = null;
+        $crossedSafetyStock = null;
+        $reachedOutOfStock = null;
 
         $movement = DB::transaction(function () use ($item, $countedQuantity, $reason, $sourceType, $sourceId,
-            &$crossedThreshold) {
+            &$crossedThreshold, &$crossedSafetyStock, &$reachedOutOfStock) {
             $item = StockItem::lockForUpdate()->find($item->id);
             $this->ensureStoreNotFrozen($sourceType);
             $delta = $countedQuantity - (float) $item->current_stock;
@@ -317,7 +335,9 @@ class StockService
                 return null;   // Rien à corriger.
             }
 
-            $wasAboveThreshold = !$item->isBelowThreshold();
+            $wasAboveThreshold = ! $item->isBelowThreshold();
+            $wasAboveSafetyStock = ! $item->isBelowSafetyStock();
+            $wasInStock = ! $item->isOutOfStock();
             $avant = (float) $item->current_stock;
             $lots = $delta < 0 ? app(StockLotAllocation::class)->consume($item, -$delta, adjustment: true) : [];
             $item->update(['current_stock' => $countedQuantity]);
@@ -327,6 +347,12 @@ class StockService
             // c'est aussi un moment où l'économe doit être prévenu.
             if ($wasAboveThreshold && $item->isBelowThreshold()) {
                 $crossedThreshold = $item;
+            }
+            if ($wasAboveSafetyStock && $item->isBelowSafetyStock()) {
+                $crossedSafetyStock = $item;
+            }
+            if ($wasInStock && $item->isOutOfStock()) {
+                $reachedOutOfStock = $item;
             }
 
             return $this->log(
@@ -342,13 +368,19 @@ class StockService
             );
         });
 
-        if ($crossedThreshold) {
+        if ($crossedThreshold || $reachedOutOfStock) {
             // afterCommit : ce service peut être appelé depuis une transaction
             // englobante (livraison d'une demande). On n'alerte pas sur un
             // déstockage qui finirait par être annulé.
             DB::afterCommit(fn () => app(Notifier::class)
                 ->toRoles(['econome', 'manager', 'finance_manager', 'purchasing_manager'],
-                    new StockItemBelowThreshold($crossedThreshold)));
+                    new StockItemBelowThreshold($crossedThreshold ?? $reachedOutOfStock)));
+        }
+
+        if ($crossedSafetyStock) {
+            DB::afterCommit(fn () => app(Notifier::class)
+                ->toRoles(['econome', 'manager', 'finance_manager', 'purchasing_manager'],
+                    new StockItemBelowThreshold($crossedSafetyStock, StockItemBelowThreshold::STAGE_SAFETY)));
         }
 
         return $movement;

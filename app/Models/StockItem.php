@@ -25,13 +25,19 @@ class StockItem extends Model
 
     protected $fillable = [
         'stock_category_id', 'storage_zone_id', 'name', 'reference', 'unit', 'description',
-        'current_stock', 'min_stock', 'average_cost', 'last_purchase_price',
+        'current_stock', 'min_stock', 'safety_stock', 'average_daily_consumption', 'target_stock',
+        'supplier_delivery_lead_time_days',
+        'average_cost', 'last_purchase_price',
         'supplier_id', 'is_active', 'tenant_id',
     ];
 
     protected $casts = [
         'current_stock'       => 'decimal:3',
         'min_stock'           => 'decimal:3',
+        'safety_stock'        => 'decimal:3',
+        'average_daily_consumption' => 'decimal:3',
+        'target_stock'        => 'decimal:3',
+        'supplier_delivery_lead_time_days' => 'integer',
         'average_cost'        => 'integer',
         'last_purchase_price' => 'integer',
         'is_active'           => 'boolean',
@@ -150,8 +156,11 @@ class StockItem extends Model
     /** Articles à réapprovisionner : stock au niveau du seuil ou en dessous. */
     public function scopeBelowThreshold(Builder $query): Builder
     {
-        return $query->whereColumn('current_stock', '<=', 'min_stock')
-            ->where('min_stock', '>', 0);
+        $threshold = self::alertStockSql();
+
+        // Keep SQL-based dashboards and PHP stock-level checks on the same SA formula.
+        return $query->whereRaw("stock_items.current_stock <= ({$threshold})")
+            ->whereRaw("({$threshold}) > 0");
     }
 
     // ── État ─────────────────────────────────────────────────────────────────
@@ -163,12 +172,76 @@ class StockItem extends Model
 
     public function isBelowThreshold(): bool
     {
-        return (float) $this->min_stock > 0
-            && (float) $this->current_stock <= (float) $this->min_stock;
+        $threshold = $this->alertStockLevel();
+
+        return $threshold > 0 && (float) $this->current_stock <= $threshold;
+    }
+
+    public function isBelowSafetyStock(): bool
+    {
+        return (float) $this->safety_stock > 0
+            && (float) $this->current_stock < (float) $this->safety_stock;
+    }
+
+    public function usesCalculatedAlertStock(): bool
+    {
+        return $this->safety_stock !== null
+            && $this->average_daily_consumption !== null
+            && $this->supplierDeliveryLeadTimeDays() !== null;
+    }
+
+    public function alertStockLevel(): float
+    {
+        if ($this->safety_stock === null || $this->average_daily_consumption === null) {
+            return (float) $this->min_stock;
+        }
+
+        $deliveryDays = $this->supplierDeliveryLeadTimeDays();
+        if ($deliveryDays === null) {
+            return (float) $this->min_stock;
+        }
+
+        return (float) $this->safety_stock + (float) $this->average_daily_consumption * $deliveryDays;
+    }
+
+    public function targetStockLevel(): float
+    {
+        return $this->target_stock !== null
+            ? (float) $this->target_stock
+            : max($this->alertStockLevel() * 2, 1.0);
+    }
+
+    public function supplierDeliveryLeadTimeDays(): ?int
+    {
+        if ($this->supplier_delivery_lead_time_days !== null) {
+            return (int) $this->supplier_delivery_lead_time_days;
+        }
+
+        return $this->supplierDefaultDeliveryLeadTimeDays();
+    }
+
+    public function supplierDefaultDeliveryLeadTimeDays(): ?int
+    {
+        if ($this->supplier_id === null) {
+            return null;
+        }
+
+        $preferred = $this->relationLoaded('suppliers')
+            ? $this->suppliers->firstWhere('id', $this->supplier_id)
+            : $this->suppliers()->whereKey($this->supplier_id)->first();
+        if ($preferred?->pivot?->delivery_lead_time_days !== null) {
+            return (int) $preferred->pivot->delivery_lead_time_days;
+        }
+
+        $supplier = $this->relationLoaded('supplier') ? $this->supplier : $this->supplier()->first();
+
+        return $supplier?->delivery_lead_time_days !== null
+            ? (int) $supplier->delivery_lead_time_days
+            : null;
     }
 
     /**
-     * Niveau d'alerte : 'out' (rupture), 'low' (sous le seuil), 'ok'.
+     * Niveau d'alerte : 'out' (rupture), 'safety' (réserve entamée), 'low' (sous le SA), 'ok'.
      * Sert à colorer les listes sans dupliquer la logique dans les vues.
      */
     public function stockLevel(): string
@@ -177,7 +250,28 @@ class StockItem extends Model
             return 'out';
         }
 
+        if ($this->isBelowSafetyStock()) {
+            return 'safety';
+        }
+
         return $this->isBelowThreshold() ? 'low' : 'ok';
+    }
+
+    private static function alertStockSql(): string
+    {
+        $deliveryDays = 'COALESCE('
+            . 'stock_items.supplier_delivery_lead_time_days, '
+            . '(SELECT stock_item_supplier.delivery_lead_time_days FROM stock_item_supplier '
+            . 'WHERE stock_item_supplier.stock_item_id = stock_items.id '
+            . 'AND stock_item_supplier.supplier_id = stock_items.supplier_id LIMIT 1), '
+            . '(SELECT suppliers.delivery_lead_time_days FROM suppliers '
+            . 'WHERE suppliers.id = stock_items.supplier_id LIMIT 1))';
+
+        return 'CASE WHEN stock_items.safety_stock IS NOT NULL '
+            . 'AND stock_items.average_daily_consumption IS NOT NULL '
+            . "AND {$deliveryDays} IS NOT NULL "
+            . "THEN stock_items.safety_stock + stock_items.average_daily_consumption * ({$deliveryDays}) "
+            . 'ELSE stock_items.min_stock END';
     }
 
     /** Valeur du stock détenu, au coût moyen pondéré. */

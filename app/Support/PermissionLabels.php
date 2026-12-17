@@ -297,6 +297,7 @@ class PermissionLabels
         'economat.items.voir' => ['Articles', 'Consulter'],
         'economat.items.creer' => ['Articles', 'Créer'],
         'economat.items.modifier' => ['Articles', 'Modifier'],
+        'economat.items.policy.modifier' => ['Articles', 'Régler la politique de stock (SA, SS, consommation)'],
         'economat.items.supprimer' => ['Articles', 'Supprimer'],
         'economat.items.suppliers.link' => ['Articles', 'Fixer le prix d\'un fournisseur'],
         'economat.items.suppliers.unlink' => ['Articles', 'Retirer un fournisseur'],

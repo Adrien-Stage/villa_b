@@ -94,10 +94,15 @@
                                 <p class="text-[11px] text-primary/40">{{ $item->category?->name ?? 'Sans catégorie' }}</p>
                             </div>
                             <div class="text-right shrink-0 ml-3">
-                                <p class="text-sm font-semibold {{ $item->isOutOfStock() ? 'text-red-600' : 'text-amber-600' }}">
+                                <p class="text-sm font-semibold {{ $item->isOutOfStock() || $item->isBelowSafetyStock() ? 'text-red-600' : 'text-amber-600' }}">
                                     {{ rtrim(rtrim(number_format($item->current_stock, 3, ',', ' '), '0'), ',') }} {{ $item->unit }}
                                 </p>
-                                <p class="text-[10px] text-primary/40">seuil {{ rtrim(rtrim(number_format($item->min_stock, 3, ',', ' '), '0'), ',') }}</p>
+                                <p class="text-[10px] text-primary/40">
+                                    SA {{ rtrim(rtrim(number_format($item->alertStockLevel(), 3, ',', ' '), '0'), ',') }}
+                                    @if($item->safety_stock !== null)
+                                        · SS {{ rtrim(rtrim(number_format((float) $item->safety_stock, 3, ',', ' '), '0'), ',') }}
+                                    @endif
+                                </p>
                             </div>
                         </a>
                     @endforeach

@@ -6,6 +6,7 @@ use App\Models\RestaurantPantryMovement;
 use App\Models\ShopProduct;
 use App\Models\StockItem;
 use App\Models\StockRequisition;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Notifications\DiscussionMessageReceived;
 use App\Notifications\PantryItemLowStock;
@@ -189,6 +190,69 @@ test("l'article qui passe sous son seuil alerte l'économe, une seule fois", fun
     // Sortie suivante déjà sous le seuil : pas de second rappel.
     $stock->recordOut($item->fresh(), 2);
     Notification::assertSentToTimes($econome, StockItemBelowThreshold::class, 1);
+});
+
+test('le franchissement du SA puis du SS notifie l’économe et le responsable des achats', function () {
+    Notification::fake();
+
+    $econome = notifUser('econome');
+    $acheteur = notifUser('purchasing_manager');
+    $supplier = Supplier::create([
+        'name' => 'Fournisseur de riz',
+        'delivery_lead_time_days' => 20,
+        'is_active' => true,
+    ]);
+    $item = StockItem::create([
+        'name' => 'Riz',
+        'unit' => 'kg',
+        'current_stock' => 101,
+        'safety_stock' => 50,
+        'average_daily_consumption' => 5,
+        'target_stock' => 250,
+        'supplier_id' => $supplier->id,
+    ]);
+    $item->suppliers()->attach($supplier->id, ['delivery_lead_time_days' => 10]);
+    $stock = app(StockService::class);
+
+    $stock->recordOut($item, 1);
+    Notification::assertSentTo($econome, StockItemBelowThreshold::class,
+        fn (StockItemBelowThreshold $notification) => $notification->stage === StockItemBelowThreshold::STAGE_ALERT);
+    Notification::assertSentTo($acheteur, StockItemBelowThreshold::class,
+        fn (StockItemBelowThreshold $notification) => $notification->stage === StockItemBelowThreshold::STAGE_ALERT);
+
+    $stock->recordOut($item->fresh(), 51);
+    Notification::assertSentTo($econome, StockItemBelowThreshold::class,
+        fn (StockItemBelowThreshold $notification) => $notification->stage === StockItemBelowThreshold::STAGE_SAFETY);
+    Notification::assertSentTo($acheteur, StockItemBelowThreshold::class,
+        fn (StockItemBelowThreshold $notification) => $notification->stage === StockItemBelowThreshold::STAGE_SAFETY);
+});
+
+test('une rupture est notifiée même si aucun stock d’alerte n’est paramétré', function () {
+    Notification::fake();
+    $econome = notifUser('econome');
+    $item = StockItem::create(['name' => 'Eau', 'unit' => 'L', 'current_stock' => 1, 'min_stock' => 0]);
+
+    app(StockService::class)->recordOut($item, 1);
+
+    Notification::assertSentTo($econome, StockItemBelowThreshold::class,
+        fn (StockItemBelowThreshold $notification) => $notification->toArray($econome)['title'] === 'Rupture de stock');
+});
+
+test('un ajustement d’inventaire qui entame le SS émet aussi l’alerte de sécurité', function () {
+    Notification::fake();
+    $econome = notifUser('econome');
+    $item = StockItem::create([
+        'name' => 'Huile',
+        'unit' => 'L',
+        'current_stock' => 60,
+        'min_stock' => 100,
+        'safety_stock' => 50,
+    ]);
+
+    app(StockService::class)->adjust($item, 49);
+
+    Notification::assertSentTo($econome, StockItemBelowThreshold::class,
+        fn (StockItemBelowThreshold $notification) => $notification->stage === StockItemBelowThreshold::STAGE_SAFETY);
 });
 
 test('la livraison de la demande déclenche aussi l\'alerte de seuil', function () {

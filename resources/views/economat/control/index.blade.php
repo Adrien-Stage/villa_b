@@ -342,7 +342,7 @@
                             <tr class="border-b border-secondary/20 text-left text-primary/50 uppercase tracking-wider">
                                 <th class="py-2">Réf. / Article</th>
                                 <th class="py-2 text-center">Stock Actuel</th>
-                                <th class="py-2 text-center">Stock Min</th>
+                                <th class="py-2 text-center">SA / SS</th>
                                 <th class="py-2 text-right">Statut</th>
                             </tr>
                         </thead>
@@ -357,13 +357,21 @@
                                         {{ (float) $item->current_stock }} {{ $item->unit }}
                                     </td>
                                     <td class="py-2 text-center font-mono text-primary/50">
-                                        {{ (float) $item->min_stock }} {{ $item->unit }}
+                                        SA {{ rtrim(rtrim(number_format($item->alertStockLevel(), 3, ',', ' '), '0'), ',') }}
+                                        @if($item->safety_stock !== null)
+                                            <span class="block text-[10px]">SS {{ rtrim(rtrim(number_format((float) $item->safety_stock, 3, ',', ' '), '0'), ',') }}</span>
+                                        @endif
                                     </td>
                                     <td class="py-2 text-right">
                                         @if($item->current_stock <= 0)
                                             <span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold
                                                 bg-red-100 text-red-800">
                                                 Rupture
+                                            </span>
+                                        @elseif($item->isBelowSafetyStock())
+                                            <span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold
+                                                bg-red-100 text-red-800">
+                                                SS entamé
                                             </span>
                                         @else
                                             <span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold
