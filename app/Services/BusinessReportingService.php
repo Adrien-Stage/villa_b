@@ -819,18 +819,22 @@ class BusinessReportingService
         }
 
         // Ruptures / sous-seuils de stock
-        StockItem::where('is_active', true)
-            ->whereColumn('current_stock', '<=', 'min_stock')
+        StockItem::active()->where(function ($query) {
+            $query->belowThreshold()->orWhere('stock_items.current_stock', '<=', 0);
+        })
+            ->with(['supplier', 'suppliers'])
             ->limit(10)
             ->get()
             ->each(function (StockItem $item) use (&$alerts) {
                 $alerts[] = [
                     'type' => 'low_stock',
-                    'severity' => (float) $item->current_stock <= 0 ? 'high' : 'low',
+                    'severity' => (float) $item->current_stock <= 0 || $item->isBelowSafetyStock() ? 'high' : 'low',
                     'category' => 'stock',
                     'amount' => 0,
-                    'title' => (float) $item->current_stock <= 0 ? 'Rupture de stock' : 'Stock sous seuil',
-                    'message' => "{$item->name} : {$item->current_stock} {$item->unit} (seuil {$item->min_stock}).",
+                    'title' => (float) $item->current_stock <= 0 ? 'Rupture de stock'
+                        : ($item->isBelowSafetyStock() ? 'Stock de sécurité entamé' : 'Stock sous le SA'),
+                    'message' => "{$item->name} : {$item->current_stock} {$item->unit} (SA {$item->alertStockLevel()}"
+                        . ($item->safety_stock !== null ? ", SS {$item->safety_stock}" : '') . ').',
                     'at' => now()->format('d/m/Y'),
                 ];
             });
@@ -893,8 +897,10 @@ class BusinessReportingService
                 'at' => $c->cancelled_at?->format('d/m/Y H:i'),
             ])->values()->all();
 
-        $lowStock = StockItem::where('is_active', true)
-            ->whereColumn('current_stock', '<=', 'min_stock')
+        $lowStock = StockItem::active()->where(function ($query) {
+            $query->belowThreshold()->orWhere('stock_items.current_stock', '<=', 0);
+        })
+            ->with(['supplier', 'suppliers'])
             ->orderBy('current_stock')
             ->limit(30)
             ->get()
@@ -903,7 +909,9 @@ class BusinessReportingService
                 'name' => $i->name,
                 'unit' => $i->unit,
                 'current_stock' => (float) $i->current_stock,
-                'min_stock' => (float) $i->min_stock,
+                'min_stock' => $i->alertStockLevel(),
+                'safety_stock' => $i->safety_stock !== null ? (float) $i->safety_stock : null,
+                'target_stock' => $i->target_stock !== null ? (float) $i->target_stock : null,
                 'average_cost' => (int) $i->average_cost,
             ])->values()->all();
 

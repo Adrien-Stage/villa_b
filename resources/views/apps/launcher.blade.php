@@ -55,7 +55,10 @@
                                     <span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-700 text-[10px]
                                         font-bold">Stock bas</span>
                                 @endif
-                                <span class="text-primary/60">{{ $article->current_stock }} {{ $article->unit }} (seuil {{ $article->min_stock }})</span>
+                                <span class="text-primary/60">
+                                    {{ $article->current_stock }} {{ $article->unit }} (SA {{ $article->alertStockLevel() }}
+                                    @if($article->safety_stock !== null) · SS {{ $article->safety_stock }}@endif)
+                                </span>
                             </div>
                         </div>
                     @endforeach

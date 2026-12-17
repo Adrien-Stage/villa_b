@@ -29,7 +29,8 @@ class StockItemController extends Controller
     public function index(Request $request): View
     {
         // Le nombre de mouvements dit si l'article peut encore recevoir sa reprise.
-        $query = StockItem::with('category', 'supplier', 'packagings', 'zone')->withCount('movements');
+        $query = StockItem::with('category', 'supplier', 'suppliers', 'packagings', 'zone')
+            ->withCount('movements');
 
         // Filtre rapide sur les articles à traiter.
         if ($request->query('filter') === 'alert') {
@@ -103,6 +104,68 @@ class StockItemController extends Controller
         $zones = StorageZone::active()->dansLOrdre()->get();
 
         return view('economat.items.show', compact('item', 'movements', 'allSuppliers', 'zones'));
+    }
+
+    public function updatePolicy(Request $request, StockItem $item): RedirectResponse
+    {
+        $validated = $request->validate([
+            'safety_stock' => ['present', 'nullable', 'numeric', 'min:0', 'max:999999999'],
+            'average_daily_consumption' => ['present', 'nullable', 'numeric', 'min:0', 'max:999999999'],
+            'target_stock' => ['present', 'nullable', 'numeric', 'min:0', 'max:999999999'],
+            'supplier_delivery_lead_time_days' => ['present', 'nullable', 'integer', 'min:0', 'max:365'],
+        ]);
+
+        $hasSafetyStock = $validated['safety_stock'] !== null;
+        $hasDailyConsumption = $validated['average_daily_consumption'] !== null;
+        if ($hasSafetyStock !== $hasDailyConsumption) {
+            return back()->withErrors([
+                'safety_stock' => 'Renseignez ensemble le stock de sécurité et la consommation moyenne journalière.',
+            ])->withInput();
+        }
+
+        $alertStock = null;
+        if ($hasSafetyStock) {
+            $item->loadMissing(['supplier', 'suppliers']);
+            $deliveryDays = $validated['supplier_delivery_lead_time_days']
+                ?? $item->supplierDefaultDeliveryLeadTimeDays();
+            if ($deliveryDays === null) {
+                return back()->withErrors([
+                    'safety_stock' => 'Renseignez le délai de livraison du fournisseur habituel avant de calculer le SA.',
+                ])->withInput();
+            }
+
+            $alertStock = (float) $validated['safety_stock']
+                + (float) $validated['average_daily_consumption'] * $deliveryDays;
+            $targetStock = $validated['target_stock'] ?? max($alertStock * 2, 1);
+            if ($targetStock < $alertStock) {
+                return back()->withErrors([
+                    'target_stock' => 'Le stock cible doit être supérieur ou égal au stock d’alerte calculé.',
+                ])->withInput();
+            }
+        } elseif ($validated['target_stock'] !== null && $validated['target_stock'] < (float) $item->min_stock) {
+            return back()->withErrors([
+                'target_stock' => 'Le stock cible doit être supérieur ou égal au seuil d’alerte historique.',
+            ])->withInput();
+        }
+
+        $item->update($validated);
+
+        AuditLog::record(
+            Auth::id(),
+            'stock_policy',
+            "Politique de stock de « {$item->name} » mise à jour"
+                . ($alertStock !== null ? " (SA : {$alertStock} {$item->unit})" : ''),
+            'economat',
+            [
+                'stock_item_id' => $item->id,
+                'safety_stock' => $validated['safety_stock'],
+                'average_daily_consumption' => $validated['average_daily_consumption'],
+                'target_stock' => $validated['target_stock'],
+                'supplier_delivery_lead_time_days' => $validated['supplier_delivery_lead_time_days'],
+            ]
+        );
+
+        return back()->with('success', 'La politique de stock a été mise à jour.');
     }
 
     /** Fixe le prix de l'article chez un fournisseur, depuis la fiche de l'article. */

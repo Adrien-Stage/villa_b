@@ -105,7 +105,7 @@ class StockControlService
             ->active()
             ->belowThreshold()
             ->when($tenantId, fn ($q) => $q->where('tenant_id', $tenantId))
-            ->with(['category', 'supplier'])
+            ->with(['category', 'supplier', 'suppliers'])
             ->orderBy('current_stock')
             ->get();
 
@@ -131,7 +131,11 @@ class StockControlService
      *     item: StockItem,
      *     current_stock: float,
      *     min_stock: float,
+     *     safety_stock: float,
+     *     average_daily_consumption: float,
+     *     delivery_lead_time_days: ?int,
      *     target_stock: float,
+     *     projected_stock_at_delivery: float,
      *     suggested_quantity: float,
      *     unit: string,
      *     estimated_unit_price: int,
@@ -145,24 +149,26 @@ class StockControlService
             ->active()
             ->belowThreshold()
             ->when($tenantId, fn ($q) => $q->where('tenant_id', $tenantId))
-            ->with(['category', 'supplier'])
+            ->with(['category', 'supplier', 'suppliers'])
             ->get();
 
         $suggestions = [];
 
         foreach ($items as $item) {
             $current = (float) $item->current_stock;
-            $min = (float) $item->min_stock;
-
-            // Règle de réapprovisionnement : réaligner sur le stock idéal (2x le stock de sécurité)
-            $target = max($min * 2.0, 1.0);
-            $needed = max(0.0, $target - $current);
+            $alertStock = $item->alertStockLevel();
+            $safetyStock = (float) ($item->safety_stock ?? 0);
+            $dailyConsumption = (float) ($item->average_daily_consumption ?? 0);
+            $deliveryDays = $item->supplierDeliveryLeadTimeDays();
+            $target = $item->targetStockLevel();
+            $projectedAtDelivery = $current - $dailyConsumption * ($deliveryDays ?? 0);
+            $needed = max(0.0, $target - $projectedAtDelivery);
 
             if ($needed <= 0.001) {
                 continue;
             }
 
-            // Arrondi au demi ou entier le plus proche
+            // Arrondir à l'unité d'achat supérieure évite une commande insuffisante.
             $qty = ceil($needed);
             $unitCost = (int) ($item->last_purchase_price ?: $item->average_cost ?: 0);
             $totalCost = (int) round($qty * $unitCost);
@@ -170,8 +176,12 @@ class StockControlService
             $suggestions[] = [
                 'item'                 => $item,
                 'current_stock'        => $current,
-                'min_stock'            => $min,
+                'min_stock'            => $alertStock,
+                'safety_stock'         => $safetyStock,
+                'average_daily_consumption' => $dailyConsumption,
+                'delivery_lead_time_days' => $deliveryDays,
                 'target_stock'         => $target,
+                'projected_stock_at_delivery' => $projectedAtDelivery,
                 'suggested_quantity'   => $qty,
                 'unit'                 => $item->unit,
                 'estimated_unit_price' => $unitCost,

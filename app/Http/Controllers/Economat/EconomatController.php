@@ -30,7 +30,7 @@ class EconomatController extends Controller
 
         // Articles à réapprovisionner en tête : ce que l'économe doit traiter.
         $alerts = StockItem::active()->belowThreshold()
-            ->with('category', 'supplier', 'zone')
+            ->with('category', 'supplier', 'suppliers', 'zone')
             ->orderBy('current_stock')
             ->get();
 

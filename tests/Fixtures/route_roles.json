@@ -844,6 +844,12 @@
  "economat.items.adjust": [
   "controller"
  ],
+ "economat.items.policy.modifier": [
+  "controller",
+  "econome",
+  "manager",
+  "purchasing_manager"
+ ],
  "economat.items.destroy": [
   "controller"
  ],

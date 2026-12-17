@@ -1071,6 +1071,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 ->name('items.show');
             Route::put('/articles/{item}', [$eco . 'StockItemController', 'update'])->whereNumber('item')
                 ->name('items.update');
+            Route::put('/articles/{item}/politique-stock', [$eco . 'StockItemController', 'updatePolicy'])
+                ->whereNumber('item')->name('items.policy.modifier');
             Route::post('/articles/{item}/ajustement', [$eco . 'StockItemController', 'adjust'])->whereNumber('item')
                 ->name('items.adjust');
             Route::post('/articles/{item}/reprise', [$eco . 'StockItemController', 'opening'])->whereNumber('item')
