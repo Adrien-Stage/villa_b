@@ -7,7 +7,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 
 /**
- * Un article vient de passer sous son seuil d'alerte après une sortie.
+ * Un article vient de franchir son SA, d'entamer son SS ou d'arriver en rupture.
  * Destinée à l'économe et au responsable des achats : c'est le moment de
  * lancer un réapprovisionnement, avant la rupture qui bloquerait un
  * département.
@@ -16,9 +16,11 @@ class StockItemBelowThreshold extends Notification
 {
     use Queueable;
 
-    public function __construct(public StockItem $item)
-    {
-    }
+    public const STAGE_ALERT = 'alert';
+
+    public const STAGE_SAFETY = 'safety';
+
+    public function __construct(public StockItem $item, public string $stage = self::STAGE_ALERT) {}
 
     public function via(object $notifiable): array
     {
@@ -48,19 +50,34 @@ class StockItemBelowThreshold extends Notification
     {
         $stock = (float) $this->item->current_stock;
 
+        if ($this->stage === self::STAGE_SAFETY) {
+            return "{$this->item->name} : le stock de sécurité est entamé. Il reste "
+                . "{$this->quantity($stock)} {$this->item->unit} (SS : "
+                . "{$this->quantity((float) $this->item->safety_stock)}).";
+        }
+
         if ($stock <= 0) {
             return "{$this->item->name} est en rupture de stock.";
         }
 
         return "{$this->item->name} : il reste {$this->quantity($stock)} {$this->item->unit}"
-            . " (seuil : {$this->quantity((float) $this->item->min_stock)}).";
+            . " (SA : {$this->quantity($this->item->alertStockLevel())}).";
+    }
+
+    private function title(): string
+    {
+        if ($this->stage === self::STAGE_SAFETY) {
+            return 'Stock de sécurité entamé';
+        }
+
+        return (float) $this->item->current_stock <= 0 ? 'Rupture de stock' : 'Stock bas';
     }
 
     public function toArray(object $notifiable): array
     {
         return [
             'stock_item_id' => $this->item->id,
-            'title'   => (float) $this->item->current_stock <= 0 ? 'Rupture de stock' : 'Stock bas',
+            'title'   => $this->title(),
             'message' => $this->detail(),
             'url'     => $this->url($notifiable),
         ];
@@ -69,12 +86,14 @@ class StockItemBelowThreshold extends Notification
     public function toWebPush(object $notifiable): array
     {
         return [
-            'title' => (float) $this->item->current_stock <= 0 ? 'Rupture de stock' : 'Stock bas',
+            'title' => $this->title(),
             'body'  => $this->detail(),
             'url'   => $this->url($notifiable),
             // Un tag par article : les alertes successives sur le même article
             // se remplacent au lieu de s'accumuler.
-            'tag'   => 'stock-low-' . $this->item->id,
+            'tag'   => $this->stage === self::STAGE_SAFETY
+                ? 'stock-safety-' . $this->item->id
+                : 'stock-low-' . $this->item->id,
         ];
     }
 }

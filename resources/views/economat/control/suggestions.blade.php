@@ -18,7 +18,8 @@
             <span>Propositions automatiques de commande</span>
         </h1>
         <p class="text-sm text-primary/60 mt-1 max-w-3xl">
-            Calcul automatique des besoins basé sur les seuils d'alerte et de réapprovisionnement du magasin central. Sélectionnez les lignes souhaitées pour créer en un clic une demande d'achat interne.
+            Calcul basé sur le SA, le SS, la consommation quotidienne, le délai fournisseur et le stock cible.
+            Sélectionnez les lignes souhaitées pour créer une demande d'achat interne.
         </p>
     </div>
 </div>
@@ -32,7 +33,7 @@
         </div>
         <h2 class="text-lg font-bold text-primary">Stocks à niveau optimal</h2>
         <p class="text-sm text-primary/60 max-w-md mx-auto mt-1">
-            Aucun article du magasin central n'est actuellement sous son seuil de sécurité. Aucune commande de réapprovisionnement n'est requise pour le moment.
+            Aucun article du magasin central n'a atteint son stock d'alerte (SA).
         </p>
         <div class="mt-6">
             <a
@@ -55,7 +56,7 @@
             <p class="text-[11px] font-semibold uppercase tracking-wider
                 text-primary/50">Références à réapprovisionner</p>
             <p class="text-2xl font-bold font-mono text-amber-700 mt-1">{{ count($suggestions) }}</p>
-            <p class="text-xs text-primary/50 mt-1">Articles sous le seuil minimum de sécurité</p>
+            <p class="text-xs text-primary/50 mt-1">Articles ayant atteint le SA</p>
         </div>
 
         <div class="bg-white rounded-xl border border-secondary/20 p-4 shadow-sm">
@@ -115,7 +116,10 @@
                             <th class="py-3 px-3">Catégorie</th>
                             <th class="py-3 px-3">Fournisseur</th>
                             <th class="py-3 px-3 text-center">Stock Actuel</th>
-                            <th class="py-3 px-3 text-center">Stock Min</th>
+                            <th class="py-3 px-3 text-center">SA</th>
+                            <th class="py-3 px-3 text-center">SS</th>
+                            <th class="py-3 px-3 text-center">Délai</th>
+                            <th class="py-3 px-3 text-center">Stock cible</th>
                             <th class="py-3 px-3 text-center">Qté Suggérée</th>
                             <th class="py-3 px-3 text-right">P.U. Estimé</th>
                             <th class="py-3 px-3 text-right">Total Estimé</th>
@@ -127,6 +131,8 @@
                             @php
                                 $item = $s['item'];
                                 $isOutOfStock = $s['current_stock'] <= 0;
+                                $isBelowSafetyStock = $s['safety_stock'] > 0
+                                    && $s['current_stock'] < $s['safety_stock'];
                             @endphp
                             <tr class="hover:bg-surface-light/40 transition-colors suggestion-row">
                                 <td class="py-3 px-3 text-center">
@@ -146,11 +152,26 @@
                                 <td class="py-3 px-3 text-primary/70">
                                     {{ $s['supplier']?->name ?? '—' }}
                                 </td>
-                                <td class="py-3 px-3 text-center font-mono font-bold {{ $isOutOfStock ? 'text-red-600' : 'text-amber-700' }}">
+                                <td class="py-3 px-3 text-center font-mono font-bold {{ $isOutOfStock || $isBelowSafetyStock ? 'text-red-600' : 'text-amber-700' }}">
                                     {{ $s['current_stock'] }} {{ $s['unit'] }}
+                                    <span class="block text-[10px] font-normal text-primary/45">
+                                        Prévu à livraison : {{ number_format($s['projected_stock_at_delivery'], 3, ',', ' ') }}
+                                    </span>
+                                    @if($isBelowSafetyStock)
+                                        <span class="block text-[10px] font-semibold text-red-600">SS entamé</span>
+                                    @endif
                                 </td>
                                 <td class="py-3 px-3 text-center font-mono text-primary/50">
                                     {{ $s['min_stock'] }} {{ $s['unit'] }}
+                                </td>
+                                <td class="py-3 px-3 text-center font-mono text-primary/50">
+                                    {{ $s['safety_stock'] }} {{ $s['unit'] }}
+                                </td>
+                                <td class="py-3 px-3 text-center text-primary/60">
+                                    {{ $s['delivery_lead_time_days'] === null ? '—' : $s['delivery_lead_time_days'] . ' j' }}
+                                </td>
+                                <td class="py-3 px-3 text-center font-mono text-primary/60">
+                                    {{ $s['target_stock'] }} {{ $s['unit'] }}
                                 </td>
                                 <td class="py-3 px-3 text-center">
                                     <div class="inline-flex items-center gap-1">

@@ -62,7 +62,8 @@ class AchatsController extends Controller
             ->lt($aujourdhui));
 
         $alertes = $voitAlertes
-            ? StockItem::query()->active()->belowThreshold()->with('supplier:id,name')->orderBy('current_stock')->get()
+            ? StockItem::query()->active()->belowThreshold()
+                ->with(['supplier:id,name,delivery_lead_time_days', 'suppliers'])->orderBy('current_stock')->get()
             : collect();
 
         $engage = $voitBons

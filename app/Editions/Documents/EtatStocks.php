@@ -37,7 +37,7 @@ class EtatStocks extends Edition
 
     public function document(array $valeurs, User $user): Document
     {
-        $lignes = StockItem::query()->active()->with('category:id,name')
+        $lignes = StockItem::query()->active()->with(['category:id,name', 'supplier', 'suppliers'])
             ->when($valeurs['categorie'] !== '', fn ($q) => $q->where('stock_category_id', (int) $valeurs['categorie']))
             ->orderBy('name')
             ->get()
@@ -48,11 +48,11 @@ class EtatStocks extends Edition
                 'categorie' => $i->category?->name ?? '—',
                 'unite' => $i->unit,
                 'stock' => (float) $i->current_stock,
-                'seuil' => (float) $i->min_stock,
+                'seuil' => $i->alertStockLevel(),
                 'cmup' => (int) $i->average_cost,
                 'valeur' => (int) round(max(0, (float) $i->current_stock) * (int) $i->average_cost),
-                'alerte' => (float) $i->current_stock <= (float) $i->min_stock && (float) $i
-                    ->min_stock > 0 ? 'Sous le seuil' : '',
+                'alerte' => $i->isBelowSafetyStock() ? 'Sous le stock de sécurité'
+                    : ($i->isBelowThreshold() ? 'Sous le stock d’alerte' : ''),
             ])
             ->values();
 
@@ -63,7 +63,7 @@ class EtatStocks extends Edition
                 Colonne::texte('categorie', 'Catégorie'),
                 Colonne::texte('unite', 'Unité'),
                 Colonne::nombre('stock', 'Stock'),
-                Colonne::nombre('seuil', 'Seuil'),
+                Colonne::nombre('seuil', 'SA'),
                 Colonne::montant('cmup', 'Coût moyen', false),
                 Colonne::montant('valeur', 'Valeur'),
                 Colonne::texte('alerte', 'Alerte'),
