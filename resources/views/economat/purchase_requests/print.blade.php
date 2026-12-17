@@ -106,6 +106,7 @@
                     <th style="width:24px">#</th>
                     <th>Article</th>
                     <th style="width:40px" class="text-center">Unité</th>
+                    <th class="num">Stock restant</th>
                     <th class="num">Demandée</th>
                     <th class="num">Approuvée</th>
                     @if($peutVoirPrix)
@@ -120,6 +121,7 @@
                         <td>{{ $i + 1 }}</td>
                         <td>{{ $ligne->item?->name ?? '—' }}</td>
                         <td class="text-center font-bold" style="font-size: 8.5px;">{{ $ligne->item?->shortUnit() ?? $ligne->item?->unit }}</td>
+                        <td class="num">{{ $ligne->item ? $qte($ligne->item->current_stock) . ' ' . $ligne->item->shortUnit() : '—' }}</td>
                         <td class="num">{{ $qte($ligne->quantity_requested) }} {{ $ligne->item?->shortUnit() ?? $ligne->item?->unit }}</td>
                         <td class="num {{ $ligne->estAjustee() ? 'ajuste' : '' }}">{{ $ligne->quantity_approved !== null ? $qte($ligne->quantity_approved) . ' ' . ($ligne->item?->shortUnit() ?? $ligne->item?->unit) : '—' }}</td>
                         @if($peutVoirPrix)
@@ -132,7 +134,7 @@
             @if($peutVoirPrix)
                 <tfoot>
                     <tr>
-                        <td colspan="6">Total estimé</td>
+                        <td colspan="7">Total estimé</td>
                         <td class="num">{{ $fcfa($request->total_estimated_amount) }} F</td>
                     </tr>
                 </tfoot>
