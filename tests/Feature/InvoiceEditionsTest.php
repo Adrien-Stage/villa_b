@@ -14,6 +14,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\SupplierInvoiceService;
 use App\Services\SupplierSettlement;
+use App\Support\Navigation;
 use App\Support\RoleCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -122,9 +123,17 @@ test('les comptables et responsables financiers ouvrent les deux listes canoniqu
     $supplier = ($this->makeSupplierInvoice)(['number' => 'FS-FOURNISSEUR-001']);
 
     $accountant = ($this->roleUser)('accountant');
+    expect(collect(Navigation::getLauncherGroups($accountant))
+        ->firstWhere('id', 'editions')['url'])->toBe(route('editions.index'));
+
     $this->actingAs($accountant)
         ->get(route('dashboard'))
         ->assertOk()
+        ->assertSee('href="'.route('editions.index').'"', false);
+
+    $this->get(route('editions.index'))
+        ->assertOk()
+        ->assertSee('Factures clients et fournisseurs')
         ->assertSee('href="'.route('editions.factures.index').'"', false);
 
     $this->get(route('editions.factures.index', ['tab' => 'clients']))

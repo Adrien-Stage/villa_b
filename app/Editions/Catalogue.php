@@ -71,6 +71,9 @@ class Catalogue
      * @var list<array{famille: string, titre: string, description: string, route: string, droit: string, module?: string}>
      */
     private const SPECIALISEES = [
+        ['famille' => Edition::FINANCES, 'titre' => 'Factures clients et fournisseurs',
+            'description' => 'Consultez les factures clients et fournisseurs enregistrées par les services.',
+            'route' => 'editions.factures.index', 'droit' => 'editions.factures.voir'],
         ['famille' => Edition::FINANCES, 'titre' => 'Grand livre', 'description' => 'Le grand livre général, compte par compte, à imprimer ou exporter depuis la comptabilité.', 'route' => 'accounting.ledger.general', 'droit' => 'accounting.ledger.general'],
         ['famille' => Edition::FINANCES, 'titre' => 'Balance des comptes',
             'description' => 'La balance générale de la période.', 'route' => 'accounting.ledger.balance',

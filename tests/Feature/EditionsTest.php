@@ -147,7 +147,10 @@ test("une édition ne s'ouvre qu'à qui détient déjà le droit de ses données
         ->not->toContain('journal-encaissements', 'bons-commande', 'depenses');
 
     $this->actingAs($receptionniste);
-    $this->get(route('editions.index'))->assertOk()->assertSee('Liste des arrivées')->assertDontSee('Journal des encaissements');
+    $this->get(route('editions.index'))->assertOk()
+        ->assertSee('Liste des arrivées')
+        ->assertDontSee('Journal des encaissements')
+        ->assertDontSee('Factures clients et fournisseurs');
     $this->get(route('editions.show', 'journal-encaissements'))->assertForbidden();
     $this->get(route('editions.show', 'inconnue'))->assertNotFound();
     $this->get(route('dashboard'))->assertSee('href="' . route('editions.index') . '"', false);
