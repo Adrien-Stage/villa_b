@@ -74,6 +74,9 @@
                                         <th
                                             align="center"
                                             style="padding:8px; background:#f4f2ee; border-bottom:2px solid #e6e0d6;">Unité</th>
+                                        <th
+                                            align="left"
+                                            style="padding:8px; background:#f4f2ee; border-bottom:2px solid #e6e0d6;">Remarque</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -88,6 +91,8 @@
                                             <td
                                                 align="center"
                                                 style="padding:8px; border-bottom:1px solid #efeae1; font-family:monospace; font-weight:bold; color:#5a5045;">{{ \App\Models\StockUnit::symbolFor($line->item?->unit) }}</td>
+                                            <td
+                                                style="padding:8px; border-bottom:1px solid #efeae1; white-space:pre-line;">{{ $line->supplier_note ?: '—' }}</td>
                                         </tr>
                                     @endforeach
                                 </tbody>

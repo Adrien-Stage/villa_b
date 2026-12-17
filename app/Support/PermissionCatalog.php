@@ -155,6 +155,7 @@ class PermissionCatalog
         'economat.orders.cancel',
         'economat.orders.approve',
         'economat.orders.creer',
+        'economat.orders.notes',
         'economat.orders.receive',
         'economat.orders.send',
         'economat.orders.transmit',
@@ -1140,6 +1141,7 @@ class PermissionCatalog
             'economat.orders.creer' => ['purchasing_manager'],
             'economat.orders.export' => ['controller', 'manager', 'purchasing_manager'],
             'economat.orders.fournisseurs' => ['manager', 'purchasing_manager'],
+            'economat.orders.notes' => ['purchasing_manager'],
             'economat.orders.receive' => ['econome', 'storekeeper'],
             'economat.orders.send' => ['purchasing_manager'],
             // Le bon parvenu sans email (main propre, téléphone) : même acte qu'un envoi.

@@ -937,6 +937,9 @@
  "economat.orders.cancel": [
   "purchasing_manager"
  ],
+ "economat.orders.notes": [
+  "purchasing_manager"
+ ],
  "economat.orders.approve": [
   "finance_manager",
   "manager",
