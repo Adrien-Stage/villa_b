@@ -108,6 +108,39 @@ class PurchaseOrderController extends Controller
             : "Bon {$order->number} validé par le DG ; il revient au responsable des achats pour son envoi.");
     }
 
+    public function notes(Request $request, PurchaseOrder $order): RedirectResponse
+    {
+        $validated = $request->validate([
+            'supplier_notes' => ['required', 'array'],
+            'supplier_notes.*' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            DB::transaction(function () use ($order, $validated) {
+                $lockedOrder = PurchaseOrder::query()->lockForUpdate()->findOrFail($order->id);
+                if (! $lockedOrder->canBeSent() || $lockedOrder->isRegularisation()) {
+                    throw new \RuntimeException(
+                        'Les remarques fournisseur ne peuvent être modifiées qu’après validation du bon et avant sa transmission.'
+                    );
+                }
+
+                $lines = $lockedOrder->lines()->lockForUpdate()->get()->keyBy('id');
+                foreach ($validated['supplier_notes'] as $lineId => $note) {
+                    $line = $lines->get((int) $lineId);
+                    if (! $line) {
+                        throw new \RuntimeException('Une remarque ne correspond pas à un article de ce bon de commande.');
+                    }
+
+                    $line->update(['supplier_note' => $note]);
+                }
+            });
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage())->withInput();
+        }
+
+        return back()->with('success', 'Les remarques destinées au fournisseur ont été enregistrées.');
+    }
+
     /**
      * Export et impression structurée de la liste des bons de commande selon une période/filtre.
      */

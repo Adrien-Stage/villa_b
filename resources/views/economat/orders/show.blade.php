@@ -309,8 +309,20 @@
     <div class="bg-white border border-secondary/20 rounded-xl overflow-hidden shadow-sm">
         <div class="px-5 py-3 border-b border-secondary/20">
             <h2 class="text-sm font-semibold text-primary">Articles</h2>
+            @if($order->canBeSent() && !$order->isRegularisation())
+                <p class="text-xs text-primary/50 mt-1">Les remarques seront communiquées au fournisseur avec le bon sans prix.</p>
+            @endif
         </div>
         <div class="overflow-x-auto">
+            @php
+                $peutModifierRemarques = $order->canBeSent()
+                    && !$order->isRegularisation()
+                    && app(\App\Services\PermissionResolver::class)->allows(auth()->user(), 'economat.orders.notes');
+            @endphp
+            @if($peutModifierRemarques)
+                <form method="POST" action="{{ route('economat.orders.notes', $order) }}">
+                    @csrf
+            @endif
             <table class="min-w-full text-sm">
                 <thead class="bg-gray-50/70">
                     <tr>
@@ -326,6 +338,8 @@
                             text-primary/50">P.U.</th>
                         <th class="px-5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider
                             text-primary/50">Total</th>
+                        <th class="px-5 py-3 text-left text-[11px] font-semibold uppercase tracking-wider
+                            text-primary/50">Remarque fournisseur</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-secondary/10">
@@ -348,17 +362,37 @@
                             <td class="px-5 py-3 text-right text-primary/70 font-mono">{{ rtrim(rtrim(number_format($line->quantity_received, 3, ',', ' '), '0'), ',') }}</td>
                             <td class="px-5 py-3 text-right text-primary/70 font-mono">{{ number_format($line->unit_price / 100, 0, ',', ' ') }} F</td>
                             <td class="px-5 py-3 text-right font-medium text-primary font-mono">{{ number_format($line->total() / 100, 0, ',', ' ') }} F</td>
+                            <td class="px-5 py-3 text-primary/70">
+                                @if($peutModifierRemarques)
+                                    <label class="sr-only" for="supplier-note-{{ $line->id }}">Remarque fournisseur pour {{ $line->item?->name ?? 'cet article' }}</label>
+                                    <textarea id="supplier-note-{{ $line->id }}" name="supplier_notes[{{ $line->id }}]"
+                                        rows="2" maxlength="500"
+                                        class="w-56 max-w-full rounded-md border border-secondary/30 px-2 py-1.5 text-xs text-primary focus:outline-none focus:border-primary"
+                                        placeholder="Remarque facultative">{{ old('supplier_notes.' . $line->id, $line->supplier_note) }}</textarea>
+                                @else
+                                    <span class="whitespace-pre-line">{{ $line->supplier_note ?: '—' }}</span>
+                                @endif
+                            </td>
                         </tr>
                     @endforeach
                 </tbody>
                 <tfoot>
                     <tr class="bg-gray-50">
-                        <td colspan="5" class="px-5 py-3 text-right font-semibold text-primary">Total Général</td>
+                        <td colspan="6" class="px-5 py-3 text-right font-semibold text-primary">Total Général</td>
                         <td class="px-5 py-3 text-right font-bold text-primary font-mono
                             text-base">{{ number_format($order->total_amount / 100, 0, ',', ' ') }} FCFA</td>
                     </tr>
                 </tfoot>
             </table>
+            @if($peutModifierRemarques)
+                    <div class="border-t border-secondary/10 px-5 py-3 text-right">
+                        <button type="submit"
+                            class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-surface-dark">
+                            Enregistrer les remarques
+                        </button>
+                    </div>
+                </form>
+            @endif
         </div>
     </div>
 

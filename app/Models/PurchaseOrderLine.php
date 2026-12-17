@@ -12,7 +12,7 @@ class PurchaseOrderLine extends Model
 
     protected $fillable = [
         'purchase_order_id', 'stock_item_id',
-        'quantity_ordered', 'quantity_received', 'unit_price',
+        'quantity_ordered', 'quantity_received', 'unit_price', 'supplier_note',
     ];
 
     protected $casts = [
