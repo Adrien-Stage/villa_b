@@ -326,7 +326,8 @@
                         {{-- Les quarts de chacun, et ceux de son service pour un chef. --}}
                         <x-sidebar-link route="planning.index" icon="calendar-clock">Planning des quarts</x-sidebar-link>
                         {{-- Tout ce qui s'imprime : l'entrée n'apparaît qu'avec au moins une édition à lire. --}}
-                        @if(app(\App\Editions\Catalogue::class)->pour(auth()->user())->isNotEmpty())
+                        @if(app(\App\Editions\Catalogue::class)->pour(auth()->user())->isNotEmpty()
+                            || app(\App\Services\PermissionResolver::class)->allows(auth()->user(), 'editions.factures.voir'))
                             <x-sidebar-link route="editions.index" icon="printer">Éditions</x-sidebar-link>
                         @endif
                     </ul>

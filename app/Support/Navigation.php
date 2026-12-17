@@ -295,14 +295,14 @@ class Navigation
             $groups[] = [
                 'id'          => 'editions',
                 'title'       => 'Éditions',
-                'subtitle'    => $peutVoirFactures ? 'Factures clients & fournisseurs' : 'États imprimables, bilans & exports',
+                'subtitle'    => $peutVoirFactures ? 'États, rapports & factures' : 'États imprimables, bilans & exports',
                 'icon'        => 'printer',
                 'color'       => 'cyan',
                 'bg_gradient' => 'from-cyan-500 to-blue-600',
                 'text_color'  => 'text-cyan-600',
                 'bg_soft'     => 'bg-cyan-50',
                 'border_color'=> 'border-cyan-100',
-                'url'         => $peutVoirFactures ? route('editions.factures.index') : route('editions.index'),
+                'url'         => route('editions.index'),
             ];
         }
 
