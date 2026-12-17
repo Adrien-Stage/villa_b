@@ -27,23 +27,7 @@
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <!-- Catégorie -->
-                <div>
-                    <label class="block text-sm font-medium text-primary mb-2">Catégorie *</label>
-                    <select name="shop_category_id" required
-                            class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent @error('shop_category_id') border-red-500 @enderror">
-                        <option value="">Sélectionner une catégorie</option>
-                        @foreach ($categories as $category)
-                            <option
-                                value="{{ $category->id }}"
-                                {{ old('shop_category_id') == $category->id ? 'selected' : '' }}>
-                                {{ $category->name }}
-                            </option>
-                        @endforeach
-                    </select>
-                    @error('shop_category_id')
-                        <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
-                    @enderror
-                </div>
+                <x-shop-category-picker :categories="$categories" />
 
                 <!-- SKU -->
                 <div>
@@ -57,14 +41,26 @@
                 </div>
             </div>
 
-            <!-- Nom -->
-            <div>
-                <label class="block text-sm font-medium text-primary mb-2">Nom de l'article *</label>
-                <input type="text" name="name" required value="{{ old('name') }}"
-                       class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent @error('name') border-red-500 @enderror">
-                @error('name')
-                    <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
-                @enderror
+            <!-- Nom & Code-barres fabricant -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <label class="block text-sm font-medium text-primary mb-2">Nom de l'article *</label>
+                    <input type="text" name="name" required value="{{ old('name') }}"
+                           class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent @error('name') border-red-500 @enderror">
+                    @error('name')
+                        <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-primary mb-2">Code-barres fabricant (optionnel)</label>
+                    <input type="text" name="barcode" value="{{ old('barcode') }}" placeholder="Ex : 3270190020105 (EAN-13)"
+                           class="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent @error('barcode') border-red-500 @enderror">
+                    <p class="text-xs text-secondary mt-1">Utile pour scanner directement le code-barres d'origine du produit</p>
+                    @error('barcode')
+                        <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
             </div>
 
             <!-- Description -->

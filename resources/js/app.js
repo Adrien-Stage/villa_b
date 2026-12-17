@@ -5,10 +5,18 @@ import { createIcons, icons } from 'lucide';
 import articlePicker from './article-picker';
 import bookingTimer from './booking-timer';
 import liveSearch from './live-search';
+import shopCategoryPicker from './shop-category-picker';
+import { initShopScanner } from './shop-scanner';
+import { initWorkPersistence } from './work-persistence';
 
 window.Alpine = Alpine;
+window.WetchahShopScanner = { init: initShopScanner };
 
 window.refreshLucideIcons = () => createIcons({ icons });
+window.lucide = {
+    icons,
+    createIcons: (options = {}) => createIcons({ icons, ...options }),
+};
 
 document.addEventListener('alpine:init', () => {
     // Widget de recherche universel en direct
@@ -16,6 +24,9 @@ document.addEventListener('alpine:init', () => {
 
     // Choix d'un article par sa saisie (x-article-picker).
     Alpine.data('articlePicker', articlePicker);
+
+    // Combobox catégorie boutique avec saisie libre et création à la volée.
+    Alpine.data('shopCategoryPicker', shopCategoryPicker);
 
     // Minuteur en direct des séjours en cours (fiche réservation).
     Alpine.data('bookingTimer', bookingTimer);
@@ -265,5 +276,7 @@ document.addEventListener('alpine:init', () => {
 document.addEventListener('DOMContentLoaded', () => {
     window.refreshLucideIcons();
 });
+
+initWorkPersistence();
 
 Alpine.start();

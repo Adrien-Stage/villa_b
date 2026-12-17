@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Shop;
 use App\Http\Controllers\Controller;
 use App\Models\CashRegisterSession;
 use App\Models\CashRegisterDisbursement;
+use App\Services\CashRegisterCircuit;
 use App\Support\CashClosurePolicy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,14 +25,19 @@ class CashRegisterController extends Controller
 
     public function showOpenForm()
     {
-        $activeSession = CashRegisterSession::where('user_id', auth()->id())
-            
-            ->where('module', 'shop')
-            ->whereNull('closed_at')
-            ->first();
+        $enCours = app(CashRegisterCircuit::class)->enCours(auth()->user(), 'shop');
 
-        if ($activeSession) {
-            return redirect()->route('shop.orders.index')->with('info', 'Vous avez déjà une caisse ouverte.');
+        if ($enCours) {
+            if ($enCours->isPendingReview()) {
+                return redirect()->route('shop.orders.index')->with(
+                    'warning',
+                    'Votre dernier comptage attend le contrôle de '
+                    . CashClosurePolicy::witnessLabel()
+                    . ' : vous ouvrirez une nouvelle caisse ensuite.'
+                );
+            }
+
+            return redirect()->route('shop.orders.create')->with('info', 'Vous avez déjà une caisse ouverte.');
         }
 
         return view('shop.cash_register.open');
@@ -43,24 +49,21 @@ class CashRegisterController extends Controller
             'opening_amount' => 'required|numeric|min:0',
         ], ['opening_amount.required' => 'Indiquez le fond de caisse initial.', 'opening_amount.numeric' => 'Le fond de caisse doit être un montant en FCFA.']);
 
-        $activeSession = CashRegisterSession::where('user_id', auth()->id())
-            
-            ->where('module', 'shop')
-            ->whereNull('closed_at')
-            ->first();
+        $circuit = app(CashRegisterCircuit::class);
 
-        if ($activeSession) {
-            return redirect()->route('shop.orders.index');
+        try {
+            $circuit->ouvrir(auth()->user(), 'shop', (int) round($request->opening_amount * 100));
+        } catch (\DomainException $e) {
+            $enCours = $circuit->enCours(auth()->user(), 'shop');
+
+            if ($enCours && ! $enCours->isPendingReview()) {
+                return redirect()->route('shop.orders.create')->with('info', $e->getMessage());
+            }
+
+            return redirect()->route('shop.orders.index')->with('warning', $e->getMessage());
         }
 
-        CashRegisterSession::create([
-            'user_id' => auth()->id(),
-            'module' => 'shop',
-            'opening_amount' => $request->opening_amount * 100, // store in cents
-            'opened_at' => now(),
-        ]);
-
-        return redirect()->route('shop.orders.index')->with('success', 'Caisse ouverte avec succès. Bon travail !');
+        return redirect()->route('shop.orders.create')->with('success', 'Caisse ouverte avec succès. Bon travail !');
     }
 
     public function showCloseForm()

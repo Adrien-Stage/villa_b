@@ -104,4 +104,5 @@ Route::prefix('reporting')->middleware(['module:api', 'reporting.token'])->group
     Route::get('/staff',      [ReportingController::class, 'staff'])->name('api.reporting.staff');
     Route::get('/customers',  [ReportingController::class, 'customers'])->name('api.reporting.customers');
     Route::get('/alerts',     [ReportingController::class, 'alerts'])->name('api.reporting.alerts');
+    Route::get('/control',    [ReportingController::class, 'control'])->name('api.reporting.control');
 });

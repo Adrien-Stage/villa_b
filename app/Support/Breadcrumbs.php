@@ -58,6 +58,12 @@ class Breadcrumbs
         'restaurant.restaurants'           => 'Points de vente',
         'restaurant.stock_counts'          => 'Inventaires restaurant',
 
+        // Boutique
+        'shop.products'                    => 'Articles',
+        'shop.orders'                      => 'Historique des ventes',
+        'shop.orders.create'               => 'Page vente',
+        'shop.cash_register'               => 'Compta Boutique',
+
         // Comptabilité & Finance
         'accounting'                       => 'Comptabilité',
         'partners.wallet'                  => 'Comptes dépôt partenaires',
@@ -93,6 +99,9 @@ class Breadcrumbs
         'planning'                         => 'Planning des quarts',
         'editions'                         => 'Éditions & Impressions',
         'analytics'                        => 'Tour de contrôle',
+        'analytics.occupancy'              => 'Hébergement & Occupation',
+        'analytics.clients'                => 'Clientèle & Provenance',
+        'analytics.rankings'               => 'Palmarès & Rentabilité',
     ];
 
     /**
@@ -102,6 +111,7 @@ class Breadcrumbs
         'create'   => 'Nouveau',
         'edit'     => 'Modifier',
         'show'     => 'Détails',
+        'labels'   => 'Étiquette & QR',
         'print'    => 'Impression',
         'import'   => 'Import',
         'export'   => 'Export',

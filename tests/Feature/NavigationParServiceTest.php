@@ -181,3 +181,33 @@ test("la tuile Gestion est remplacée par deux tuiles distinctes : Clients et Ut
     $magasinier = agentNav('storekeeper');
     expect(tuiles($magasinier))->not->toHaveKeys(['clients', 'users', 'gestion']);
 });
+
+test("le comptable ne voit pas l'onglet Fiches techniques dans sa tuile tout en gardant les marges du Grand Livre", function () {
+    activerModules(['hebergement', 'accounting', 'comptabilite', 'ledger']);
+
+    $comptable = agentNav('accountant');
+    $rubriquesComptable = collect(Navigation::getGroupTabs('accounting', $comptable))
+        ->pluck('route')
+        ->all();
+
+    expect($rubriquesComptable)->toContain('accounting.index', 'accounting.ledger.index')
+        ->and($rubriquesComptable)->not->toContain('rooms.cost_sheets.index');
+
+    $this->actingAs($comptable);
+    $this->get(route('accounting.index'))
+        ->assertOk()
+        ->assertDontSee(route('rooms.cost_sheets.index'), false);
+    $this->get(route('accounting.ledger.analytic.margins'))->assertOk();
+
+    $controleur = agentNav('controller');
+    $rubriquesControleur = collect(Navigation::getGroupTabs('accounting', $controleur))
+        ->pluck('route')
+        ->all();
+    expect($rubriquesControleur)->toContain('rooms.cost_sheets.index');
+
+    $manager = agentNav('manager');
+    $rubriquesHotelManager = collect(Navigation::getGroupTabs('hotel', $manager))
+        ->pluck('route')
+        ->all();
+    expect($rubriquesHotelManager)->toContain('rooms.cost_sheets.index');
+});

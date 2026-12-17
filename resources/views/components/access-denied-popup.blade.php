@@ -103,6 +103,9 @@ window.hideAccessDeniedPopup = function() {
 
 window.redirectToLogin = function() {
     const url = window.__accessDeniedTargetUrl || '{{ route("login") }}';
+    if (url.includes('expired=inactivity')) {
+        window.WetchahWorkResume?.prepareStandby();
+    }
     window.location.href = url;
 };
 

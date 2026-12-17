@@ -276,15 +276,15 @@ class Navigation
             $groups[] = [
                 'id'          => 'shop',
                 'title'       => 'Boutique',
-                'subtitle'    => 'Articles, commandes & caisse',
+                'subtitle'    => 'Articles, ventes & historique',
                 'icon'        => 'shopping-bag',
                 'color'       => 'rose',
                 'bg_gradient' => 'from-rose-500 to-pink-600',
                 'text_color'  => 'text-rose-600',
                 'bg_soft'     => 'bg-rose-50',
                 'border_color'=> 'border-rose-100',
-                'url'         => self::premiereRoutePermise($user, ['shop.products.index', 'shop.orders.index'])
-                    ?? route('shop.products.index'),
+                'url'         => self::premiereRoutePermise($user, ['shop.orders.create', 'shop.orders.index', 'shop.products.index'])
+                    ?? route('shop.orders.index'),
             ];
         }
 
@@ -575,6 +575,10 @@ class Navigation
             return false;
         }
 
+        if ($linkRoute === 'shop.orders.index' && $current === 'shop.orders.create') {
+            return false;
+        }
+
         if ($current === $linkRoute) {
             return true;
         }
@@ -588,7 +592,7 @@ class Navigation
             $prefix = substr($linkRoute, 0, -6);
 
             // Ne pas sur-activer la vue d'ensemble racine si on est sur un sous-module
-            if (in_array($linkRoute, ['economat.index', 'technique.index', 'pilotage.index'], true)) {
+            if (in_array($linkRoute, ['economat.index', 'technique.index', 'pilotage.index', 'analytics.index'], true)) {
                 return $current === $linkRoute;
             }
 

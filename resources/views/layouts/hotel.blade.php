@@ -29,6 +29,11 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    @auth
+    <meta name="wetchah-auth-user" content="{{ Auth::id() }}">
+    <meta name="wetchah-flash-success" content="{{ session('success') ? '1' : '0' }}">
+    <meta name="wetchah-validation-errors" content="{{ ($errors ?? null)?->any() ? '1' : '0' }}">
+    @endauth
     <title>@yield('title', $tenantName . ' PMS')</title>
     @include('partials.pwa-head')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -1015,8 +1020,8 @@
 
             {{-- Actions --}}
             <div class="flex flex-col sm:flex-row items-center justify-end gap-2 px-6 py-4 bg-accent/20 border-t
-                border-secondary/10">
-                <form method="POST" action="{{ route('cash_register.resume') }}" class="w-full sm:w-auto">
+                border-secondary/10" data-no-draft>
+                <form method="POST" action="{{ route('cash_register.resume') }}" class="w-full sm:w-auto" data-no-draft>
                     @csrf
                     <input type="hidden" name="session_id" value="{{ session('paused_caisse_session')['id'] }}">
                     <input type="hidden" name="redirect_to_close" value="1">
@@ -1026,7 +1031,7 @@
                         Fermer la caisse
                     </button>
                 </form>
-                <form method="POST" action="{{ route('cash_register.resume') }}" class="w-full sm:w-auto">
+                <form method="POST" action="{{ route('cash_register.resume') }}" class="w-full sm:w-auto" data-no-draft>
                     @csrf
                     <input type="hidden" name="session_id" value="{{ session('paused_caisse_session')['id'] }}">
                     <button type="submit"
@@ -1232,6 +1237,7 @@
                     },
                 });
                 if (response.status === 401 || response.status === 419) {
+                    window.WetchahWorkResume?.prepareStandby();
                     window.location.href = '{{ route('login', [], false) }}?expired=inactivity';
                     return;
                 }
@@ -1380,6 +1386,7 @@
                         }
                     });
                     if (response.status === 401 || response.status === 419) {
+                        window.WetchahWorkResume?.prepareStandby();
                         window.location.href = '{{ route('login', [], false) }}?expired=inactivity';
                         return;
                     }
@@ -1428,6 +1435,7 @@
                         }
                     });
                     if (response.status === 401 || response.status === 419) {
+                        window.WetchahWorkResume?.prepareStandby();
                         window.location.href = '{{ route('login', [], false) }}?expired=inactivity';
                         return;
                     }

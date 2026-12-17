@@ -455,7 +455,9 @@ class DashboardController extends Controller
                     ->get();
                 $panels['shop_active_session'] = \App\Models\CashRegisterSession::query()
                     ->where('user_id', auth()->id())
+                    ->where('module', 'shop')
                     ->whereNull('closed_at')
+                    ->where('status', 'open')
                     ->exists();
             }
 

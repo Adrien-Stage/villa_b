@@ -22,6 +22,7 @@ class ShopProduct extends Model
         'description',
         'image_path',
         'sku',
+        'barcode',
         'price',
         'stock_quantity',
         'reorder_level',

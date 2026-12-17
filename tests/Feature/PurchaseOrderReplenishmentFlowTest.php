@@ -401,3 +401,75 @@ test('la réception rapide sur le bon refuse un formulaire vide, et fait entrer 
     expect($bon->fresh()->status)->toBe(PurchaseOrder::STATUS_RECEIVED)
         ->and((float) $tuyau->fresh()->current_stock)->toBe(7.0);
 });
+
+test('les boutons du catalogue fournisseur sur nouveau bon de commande embarquent leurs icônes SVG et libellés', function () {
+    \App\Support\RoleCatalog::sync();
+    $acheteur = makeReplenishmentMembre('purchasing_manager', 'Gaston Ewa');
+    $fournisseur = Supplier::create(['name' => 'Boucherie Moderne Akwa', 'is_active' => true]);
+    $item = StockItem::create([
+        'name'          => 'Filet de boeuf',
+        'unit'          => 'kg',
+        'current_stock' => 5,
+        'average_cost'  => 400000,
+        'supplier_id'   => $fournisseur->id,
+        'is_active'     => true,
+    ]);
+    app(\App\Services\SupplierTariffService::class)->fixer($item, $fournisseur->id, 400000);
+
+    $html = test()->actingAs($acheteur)
+        ->get(route('economat.orders.create', ['supplier_id' => $fournisseur->id]))
+        ->assertOk()
+        ->getContent();
+
+    expect($html)
+        ->toContain('Articles au catalogue de')
+        ->toContain('aria-label="Comparer les prix d\'autres fournisseurs pour cet article"')
+        ->toContain('aria-label="Ajouter à la commande"')
+        ->toContain('<path d="M5 12h14"/><path d="M12 5v14"/>')
+        ->toContain('<path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/>')
+        ->toContain('refreshIcons()')
+        ->toContain('Filet de boeuf');
+});
+
+test("le modèle d'impression du bon de commande affiche les 4 signataires (Achats, Contrôle, RAF et DG)", function () {
+    \App\Support\RoleCatalog::sync();
+    $acheteur = makeReplenishmentMembre('purchasing_manager', 'Gaston Ewane');
+    $fournisseur = Supplier::create(['name' => 'Boucherie Moderne Akwa', 'is_active' => true]);
+    $item = StockItem::create([
+        'name'          => 'Lardons fumés',
+        'unit'          => 'kg',
+        'current_stock' => 2,
+        'average_cost'  => 600000,
+        'supplier_id'   => $fournisseur->id,
+        'is_active'     => true,
+    ]);
+    $bon = PurchaseOrder::create([
+        'supplier_id'      => $fournisseur->id,
+        'created_by'       => $acheteur->id,
+        'issuer_signature' => 'Gaston',
+        'status'           => PurchaseOrder::STATUS_DRAFT,
+    ]);
+    PurchaseOrderLine::create([
+        'purchase_order_id' => $bon->id,
+        'stock_item_id'     => $item->id,
+        'quantity_ordered'  => 2,
+        'unit_price'        => 600000,
+    ]);
+    $bon->recalculateTotal();
+
+    foreach ([0, 1] as $prix) {
+        $response = test()->actingAs($acheteur)
+            ->get(route('economat.orders.print', [$bon, 'prix' => $prix]))
+            ->assertOk()
+            ->assertSee('Le Responsable des Achats', false)
+            ->assertSee('Contrôle de gestion', false)
+            ->assertSee('Le Responsable Administratif et Financier (RAF)', false)
+            ->assertSee('Le Directeur Général (DG)', false);
+
+        if ($prix === 0) {
+            $response->assertDontSee('12 000');
+        } else {
+            $response->assertSee('12 000');
+        }
+    }
+});

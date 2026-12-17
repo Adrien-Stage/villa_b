@@ -191,9 +191,15 @@
 
         .signatures-table {
             width: 100%;
-            margin-top: 30px;
+            margin-top: 26px;
             border-collapse: collapse;
             page-break-inside: avoid;
+            break-inside: avoid;
+        }
+
+        .signatures-table tr {
+            page-break-inside: avoid;
+            break-inside: avoid;
         }
 
         .signatures-table td {

@@ -34,6 +34,12 @@ final class RubriquesTuiles
                 ['pilotage.index', 'Indicateurs de gestion', 'gauge'],
                 ['pilotage.budget.index', 'Budget', 'target'],
             ] : [],
+            'analytics' => $this->droits->allows($this->utilisateur, 'analytics.voir') ? [
+                ['analytics.index', 'Vue d\'ensemble', 'bar-chart-2'],
+                ['analytics.occupancy', 'Hébergement & Occupation', 'bed-double'],
+                ['analytics.clients', 'Clientèle & Provenance', 'users'],
+                ['analytics.rankings', 'Palmarès & Rentabilité', 'trophy'],
+            ] : [],
             'shop' => $this->boutique(),
             'admin' => [
                 ['droits.index', 'Rôles & droits', 'shield-check'],
@@ -255,7 +261,7 @@ final class RubriquesTuiles
             ['accounting.index', 'Comptabilité', 'wallet', $this->utilisateur->hasModuleAccess('comptabilite')],
             ['accounting.ledger.index', 'Grand livre', 'book-open', $this->module('ledger')],
             ['economat.requisitions.index', 'Mes demandes', 'inbox', $this->demandesDans('accounting')],
-            ['rooms.cost_sheets.index', 'Fiches techniques', 'calculator', $this->pour('accountant', 'admin', 'controller')],
+            ['rooms.cost_sheets.index', 'Fiches techniques', 'calculator', $this->pour('admin', 'controller')],
         ];
     }
 
@@ -269,9 +275,10 @@ final class RubriquesTuiles
             DutySegregation::CONTROLE_DE_GESTION);
 
         return [
-            ['shop.products.index', 'Articles', 'package', $gestion],
-            ['shop.orders.index', 'Commandes', 'shopping-cart'],
+            ['shop.orders.create', 'Vente', 'shopping-cart'],
+            ['shop.orders.index', 'Historique', 'history'],
             ['shop.cash_register.index', 'Compta Boutique', 'calculator', $gestion],
+            ['shop.products.index', 'Articles', 'package', $gestion],
             $this->demandes('shop'),
         ];
     }
