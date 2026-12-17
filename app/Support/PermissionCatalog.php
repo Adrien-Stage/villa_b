@@ -420,6 +420,7 @@ class PermissionCatalog
         $droitExplicite = match ($routeName) {
             'editions.dossier', 'editions.dossier.print' => 'editions.voir',
             'editions.dossier.export' => 'editions.export',
+            'editions.factures.index', 'editions.factures.show', 'editions.factures.attachment' => 'editions.factures.voir',
             'accounting.ledger.suppliers.advance' => 'accounting.ledger.suppliers.pay',
             'shop.products.labels', 'shop.products.labels.pdf', 'shop.products.qr' => 'shop.products.labels',
             'shop.scanner.session.store', 'shop.scanner.session.poll', 'shop.scanner.show', 'shop.scanner.scan' => 'shop.scanner.creer',
@@ -1456,6 +1457,7 @@ class PermissionCatalog
             // en plus le droit des données qu'elle montre (App\Editions).
             'editions.voir' => self::TOUT_LE_PERSONNEL,
             'editions.export' => self::TOUT_LE_PERSONNEL,
+            'editions.factures.voir' => ['accountant', 'finance_manager'],
 
             // ── Planning des quarts ──
             // Chacun consulte ses quarts ; les chefs de service planifient

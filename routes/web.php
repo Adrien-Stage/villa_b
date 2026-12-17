@@ -821,6 +821,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/dossier-journalier', [$dossier, 'show'])->name('dossier');
         Route::get('/dossier-journalier/imprimer', [$dossier, 'print'])->name('dossier.print');
         Route::get('/dossier-journalier/telecharger', [$dossier, 'export'])->name('dossier.export');
+        $factures = App\Http\Controllers\InvoiceEditionsController::class;
+        Route::get('/factures-transversales', [$factures, 'index'])->name('factures.index');
+        Route::get('/factures-transversales/clients/{invoice}/piece-jointe', [$factures, 'attachment'])
+            ->whereNumber('invoice')->name('factures.attachment');
+        Route::get('/factures-transversales/{type}/{invoice}', [$factures, 'show'])
+            ->where(['type' => 'clients|fournisseurs', 'invoice' => '[0-9]+'])->name('factures.show');
         Route::get('/{edition}', [$editions, 'show'])->where('edition', '[a-z0-9-]+')->name('show');
         Route::get('/{edition}/imprimer', [$editions, 'print'])->where('edition', '[a-z0-9-]+')->name('print');
         Route::get('/{edition}/telecharger', [$editions, 'export'])->where('edition', '[a-z0-9-]+')->name('export');
