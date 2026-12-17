@@ -290,18 +290,19 @@ class Navigation
 
         // 7. ÉDITIONS (Impressions & Rapports centraux) — Pleine page
         $catalogueEditions = app(\App\Editions\Catalogue::class);
-        if ($catalogueEditions->pour($user)->isNotEmpty()) {
+        $peutVoirFactures = $droits->allows($user, 'editions.factures.voir');
+        if ($catalogueEditions->pour($user)->isNotEmpty() || $peutVoirFactures) {
             $groups[] = [
                 'id'          => 'editions',
                 'title'       => 'Éditions',
-                'subtitle'    => 'États imprimables, bilans & exports',
+                'subtitle'    => $peutVoirFactures ? 'Factures clients & fournisseurs' : 'États imprimables, bilans & exports',
                 'icon'        => 'printer',
                 'color'       => 'cyan',
                 'bg_gradient' => 'from-cyan-500 to-blue-600',
                 'text_color'  => 'text-cyan-600',
                 'bg_soft'     => 'bg-cyan-50',
                 'border_color'=> 'border-cyan-100',
-                'url'         => route('editions.index'),
+                'url'         => $peutVoirFactures ? route('editions.factures.index') : route('editions.index'),
             ];
         }
 

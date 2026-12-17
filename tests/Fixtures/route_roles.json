@@ -1606,6 +1606,24 @@
   "tech_manager",
   "technician"
  ],
+ "editions.factures.attachment": [
+  "accountant",
+  "admin",
+  "finance_manager",
+  "support"
+ ],
+ "editions.factures.index": [
+  "accountant",
+  "admin",
+  "finance_manager",
+  "support"
+ ],
+ "editions.factures.show": [
+  "accountant",
+  "admin",
+  "finance_manager",
+  "support"
+ ],
  "editions.export": [
   "accountant",
   "admin",
