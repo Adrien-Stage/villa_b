@@ -70,7 +70,8 @@ test('le responsable des achats commande, ne réceptionne pas et ne décide pas 
     expect($acheteur)->toContain('achats.voir', 'economat.suppliers.creer',
         'economat.purchase_requests.approve', 'economat.purchase_requests.reject', 'economat.purchase_requests.modifier',
         'economat.purchase_requests.convert', 'economat.orders.send', 'economat.orders.transmit', 'economat.orders.cancel',
-        'economat.control.suggestions.creer', 'economat.receipts.voir', 'editions.voir', 'economat.orders.creer', 'economat.items.creer', 'economat.items.voir')
+        'economat.orders.notes', 'economat.control.suggestions.creer', 'economat.receipts.voir', 'editions.voir',
+        'economat.orders.creer', 'economat.items.creer', 'economat.items.voir')
         ->not->toContain('economat.suppliers.modifier', 'economat.suppliers.supprimer', 'economat.items.modifier', 'economat.items.supprimer', 'economat.items.suppliers.link', 'economat.items.suppliers.unlink', 'economat.orders.receive', 'economat.receipts.creer');
 
     // Le contrôleur de gestion détient l'exclusivité des modifications/suppressions sur articles, tiers et ajustements.
@@ -201,7 +202,7 @@ test("le circuit complet : vérification ajustée par les achats, bon transmis, 
     $ligneBon = $bon->lines->first();
     $this->actingAs($econome)->get(route('economat.receipts.create', $bon))->assertOk()
         ->assertSee($attente->number)->assertSee('Livraison partielle')->assertSee('Livraison complète');
-    $this->actingAs($econome)->post(route('economat.receipts.store', $bon), ['received_at' => now()->subMinute()->format('Y-m-d H:i'), 
+    $this->actingAs($econome)->post(route('economat.receipts.store', $bon), ['received_at' => now()->subMinute()->format('Y-m-d H:i'),
         'delivery_note_number' => 'BL-1', 'livraison' => GoodsReceipt::DELIVERY_PARTIAL,
         'lines' => [$ligneBon->id => ['quantity_delivered' => 5]],
     ])->assertRedirect()->assertSessionHas('success');
@@ -216,7 +217,7 @@ test("le circuit complet : vérification ajustée par les achats, bon transmis, 
     expect((float) $reste->lines()->sole()->quantity_ordered)->toBe(3.0);
 
     // 6. Seconde livraison, déclarée complète avec 2 kg : le bon est soldé, le manquant n'est plus attendu.
-    $this->actingAs($econome)->post(route('economat.receipts.store', $bon), ['received_at' => now()->subMinute()->format('Y-m-d H:i'), 
+    $this->actingAs($econome)->post(route('economat.receipts.store', $bon), ['received_at' => now()->subMinute()->format('Y-m-d H:i'),
         'livraison' => GoodsReceipt::DELIVERY_COMPLETE,
         'lines' => [$ligneBon->id => ['quantity_delivered' => 2]],
     ])->assertRedirect()->assertSessionHas('success');
@@ -318,6 +319,55 @@ test("le bon envoyé au fournisseur ne porte jamais de prix", function () {
     $email = (new PurchaseOrderMail($bon->fresh(['lines.item', 'supplier'])))->render();
     expect(texteAffiche($email))->toContain('Sucre')->toContain('12 kg')
         ->not->toContain('34 567')->not->toContain('414 804');
+});
+
+test('le responsable des achats ajoute des remarques par article au BC sans prix', function () {
+    $fournisseur = Supplier::create(['name' => 'Grossiste Nord', 'email' => 'commandes@grossiste.test', 'is_active' => true]);
+    $article = articleAchats('Sucre', $fournisseur);
+    $bon = PurchaseOrder::create([
+        'supplier_id' => $fournisseur->id,
+        'status' => PurchaseOrder::STATUS_DRAFT,
+        'approval_status' => PurchaseOrder::APPROVAL_VALIDATED,
+    ]);
+    $ligne = $bon->lines()->create([
+        'stock_item_id' => $article->id,
+        'quantity_ordered' => 12,
+        'unit_price' => 3456700,
+    ]);
+    $remarque = 'Conditionner les paquets par lot de six.';
+
+    refuseAuxAchats($this->actingAs(membreAchats('econome'))->post(route('economat.orders.notes', $bon), [
+        'supplier_notes' => [$ligne->id => $remarque],
+    ]));
+
+    $acheteur = membreAchats('purchasing_manager');
+    $this->actingAs($acheteur)->post(route('economat.orders.notes', $bon), [
+        'supplier_notes' => [$ligne->id => $remarque],
+    ])->assertRedirect()->assertSessionHas('success');
+
+    expect($ligne->fresh()->supplier_note)->toBe($remarque);
+
+    $this->actingAs($acheteur)->get(route('economat.orders.show', $bon))
+        ->assertOk()->assertSee($remarque)->assertSee('Enregistrer les remarques');
+
+    $impression = $this->actingAs($acheteur)
+        ->get(route('economat.orders.print', [$bon, 'prix' => 0]))->assertOk();
+    expect(texteAffiche($impression->getContent()))
+        ->toContain('Remarque')
+        ->toContain($remarque)
+        ->not->toContain('34 567');
+
+    $email = (new PurchaseOrderMail($bon->fresh(['lines.item', 'supplier'])))->render();
+    expect(texteAffiche($email))
+        ->toContain('Remarque')
+        ->toContain($remarque)
+        ->not->toContain('34 567');
+
+    $bon->update(['status' => PurchaseOrder::STATUS_SENT]);
+    $this->actingAs($acheteur)->post(route('economat.orders.notes', $bon), [
+        'supplier_notes' => [$ligne->id => 'Modification après transmission'],
+    ])->assertRedirect()->assertSessionHas('error');
+    expect($ligne->fresh()->supplier_note)->toBe($remarque);
 });
 
 test("le RAF ne peut valider qu'après le RA et le contrôle de gestion", function () {

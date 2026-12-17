@@ -381,10 +381,11 @@
                     <th style="width: 16%; text-align: right;">P.U. HT</th>
                     <th style="width: 16%; text-align: right;">Total HT</th>
                 @else
-                    <th style="width: 6%; text-align: center;">N°</th>
-                    <th style="width: 64%; text-align: left;">Désignation de l'article</th>
-                    <th style="width: 18%; text-align: right;">Quantité</th>
-                    <th style="width: 12%; text-align: center;">Unité</th>
+                    <th style="width: 5%; text-align: center;">N°</th>
+                    <th style="width: 35%; text-align: left;">Désignation de l'article</th>
+                    <th style="width: 16%; text-align: right;">Quantité</th>
+                    <th style="width: 8%; text-align: center;">Unité</th>
+                    <th style="width: 36%; text-align: left;">Remarque</th>
                 @endif
             </tr>
         </thead>
@@ -409,6 +410,8 @@
                         <td class="text-right font-mono font-bold">
                             {{ number_format(($line->unit_price * $line->quantity_ordered) / 100, 0, ',', ' ') }} F
                         </td>
+                    @else
+                        <td style="font-size: 8.5px; white-space: pre-line;">{{ $line->supplier_note ?: '—' }}</td>
                     @endif
                 </tr>
             @endforeach
