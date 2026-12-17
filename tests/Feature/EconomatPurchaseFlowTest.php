@@ -106,9 +106,12 @@ test("le responsable des achats vérifie les demandes d'achat ; le demandeur ne 
     $this->actingAs($acheteur->fresh());
     $this->get(route('economat.purchase_requests.show', $demande))
         ->assertOk()
-        ->assertSee('Valider aux quantités retenues');
+        ->assertSee('Valider cette étape');
     $this->post(route('economat.purchase_requests.approve', $demande))->assertRedirect();
 
+    app(PurchaseRequestService::class)->approve($demande, createStaffUser('controller'));
+    app(PurchaseRequestService::class)->approve($demande, createStaffUser('finance_manager'));
+    app(PurchaseRequestService::class)->approve($demande, createStaffUser('manager'));
     expect($demande->fresh()->status)->toBe(PurchaseRequest::STATUS_APPROVED);
 });
 
@@ -130,9 +133,11 @@ test('la direction peut approuver ou refuser une demande d achat', function () {
         ],
     ], $requester);
 
+    $ra = createStaffUser('purchasing_manager');
+    $service->approve($req, $ra, 'Besoin vérifié');
+    $service->approve($req, createStaffUser('controller'), 'Contrôle effectué');
+    $service->approve($req, createStaffUser('finance_manager'), 'Budget accordé');
     $manager = createStaffUser('manager');
-
-    // 1. Approbation
     $approved = $service->approve($req, $manager, 'Validé pour commande immédiate');
     expect($approved->status)->toBe(PurchaseRequest::STATUS_APPROVED)
         ->and($approved->reviewed_by)->toBe($manager->id)
@@ -147,7 +152,8 @@ test('la direction peut approuver ou refuser une demande d achat', function () {
         ],
     ], $requester);
 
-    $rejected = $service->reject($req2, $manager, 'Budget mensuel dépassé pour ce rayon');
+    $rejected = $service->reject($req2, createStaffUser('purchasing_manager'),
+        'Budget mensuel dépassé pour ce rayon');
     expect($rejected->status)->toBe(PurchaseRequest::STATUS_REJECTED)
         ->and($rejected->rejection_reason)->toBe('Budget mensuel dépassé pour ce rayon');
 });
@@ -178,11 +184,13 @@ test('une demande approuvee peut etre convertie en bon de commande fournisseur',
         ],
     ], $econome);
 
-    $manager = createStaffUser('manager');
-    $service->approve($req, $manager);
+    $service->approve($req, createStaffUser('purchasing_manager'));
+    $service->approve($req, createStaffUser('controller'));
+    $service->approve($req, createStaffUser('finance_manager'));
+    $service->approve($req, createStaffUser('manager'));
 
     // Conversion en bon de commande
-    $orders = $service->convertToOrders($req, $econome);
+    $orders = $service->convertToOrders($req, createStaffUser('purchasing_manager'));
 
     expect($orders)->toHaveCount(1);
     $order = $orders->first();
@@ -214,7 +222,10 @@ test('le demandeur ne décide pas de sa propre demande', function () {
         ->and(fn () => $service->reject($demande, $manager, 'Retrait'))->toThrow(RuntimeException::class)
         ->and($demande->fresh()->status)->toBe(PurchaseRequest::STATUS_PENDING);
 
-    // Un autre responsable, lui, décide.
+    // Les autres responsables suivent l'ordre des étapes ; un DG différent du demandeur signe en dernier.
+    $service->approve($demande, createStaffUser('purchasing_manager'));
+    $service->approve($demande, createStaffUser('controller'));
+    $service->approve($demande, createStaffUser('finance_manager'));
     expect($service->approve($demande, User::factory()->create(['role' => 'manager']))->status)
         ->toBe(PurchaseRequest::STATUS_APPROVED);
 });
@@ -258,7 +269,7 @@ test("l'économe ne décide plus des demandes d'achat", function () {
     expect($demande->fresh()->status)->toBe(PurchaseRequest::STATUS_PENDING);
 });
 
-test("le manager valide la dépense et peut en tirer la commande ; l'économe, non", function () {
+test("le responsable des achats seul tire la commande après les quatre validations", function () {
     activerModules(['economat']);
 
     $econome = createStaffUser('econome');
@@ -273,6 +284,9 @@ test("le manager valide la dépense et peut en tirer la commande ; l'économe, n
         'lines'      => [['stock_item_id' => $article->id, 'quantity_requested' => 12]],
     ], $econome);
 
+    $service->approve($demande, createStaffUser('purchasing_manager'));
+    $service->approve($demande, createStaffUser('controller'));
+    $service->approve($demande, createStaffUser('finance_manager'));
     $manager = createStaffUser('manager');
     $service->approve($demande, $manager);
 
@@ -285,10 +299,16 @@ test("le manager valide la dépense et peut en tirer la commande ; l'économe, n
     expect($demande->fresh()->status)->toBe(PurchaseRequest::STATUS_APPROVED)
         ->and(PurchaseOrder::where('purchase_request_id', $demande->id)->exists())->toBeFalse();
 
-    // … la direction peut la tirer, comme le responsable des achats.
+    // … la direction ne peut pas la tirer : l'acte revient au responsable des achats.
     $this->actingAs($manager);
     // Le fournisseur de chaque article se choisit à la conversion.
     $this->post(route('economat.purchase_requests.convert', $demande), [
+        'line_suppliers' => $demande->lines->mapWithKeys(fn ($l) => [$l->id => $fournisseur->id])->all(),
+    ])->assertRedirect()->assertSessionHas('access_denied_popup', true);
+    expect(PurchaseOrder::where('purchase_request_id', $demande->id)->exists())->toBeFalse();
+
+    $acheteur = createStaffUser('purchasing_manager');
+    $this->actingAs($acheteur)->post(route('economat.purchase_requests.convert', $demande), [
         'line_suppliers' => $demande->lines->mapWithKeys(fn ($l) => [$l->id => $fournisseur->id])->all(),
     ])->assertRedirect();
     expect(PurchaseOrder::where('purchase_request_id', $demande->id)->exists())->toBeTrue();

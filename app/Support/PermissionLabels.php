@@ -331,6 +331,7 @@ class PermissionLabels
         'economat.purchase_requests.cancel' => ["Demandes d'achat", 'Annuler'],
         'economat.purchase_requests.convert' => ["Demandes d'achat", 'Transformer en bon de commande'],
         'economat.orders.voir' => ['Bons de commande', 'Consulter'],
+        'economat.orders.approve' => ['Bons de commande', 'Valider à son étape'],
         'economat.orders.creer' => ['Bons de commande', 'Créer'],
         'economat.orders.fournisseurs' => ['Bons de commande', 'Comparer les fournisseurs d\'un article'],
         'economat.orders.send' => ['Bons de commande', 'Envoyer au fournisseur'],

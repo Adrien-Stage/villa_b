@@ -9,6 +9,7 @@ use App\Models\PurchaseRequestLine;
 use App\Models\StockItem;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Notifications\PurchaseOrderUpdated;
 use App\Notifications\PurchaseRequestUpdated;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -17,37 +18,27 @@ use RuntimeException;
 /**
  * Service de gestion du cycle de vie des Demandes d'Achat internes.
  *
- * Le circuit : l'économat (ou un service) exprime le besoin ; la demande
- * part au responsable des achats, qui la vérifie et peut en modifier les
- * quantités — le demandeur est averti de chaque changement ; il en tire les
- * bons de commande et les transmet aux fournisseurs, ce qui ouvre les bons de
- * réception en attente que l'économat remplira à la livraison. Le contrôle de
- * gestion et le responsable financier suivent tout le circuit.
+ * Le circuit : l'économat ou les achats exprime le besoin ; la demande passe
+ * par les achats, le contrôle de gestion, la finance et la direction avant
+ * que le responsable des achats ne la convertisse en bons de commande.
  */
 class PurchaseRequestService
 {
-    /** Ceux qui vérifient les demandes et commandent. */
+    /** Ceux qui commandent les demandes validées. */
     public const ACHETEURS = ['purchasing_manager'];
 
-    /** Qui vérifie la demande du responsable des achats lui-même. */
-    public const SUPERIEUR_DES_ACHATS = ['finance_manager'];
-
-    public function __construct(private Notifier $notifier)
-    {
+    public function __construct(
+        private Notifier $notifier,
+        private ProcurementApprovalWorkflow $approvalWorkflow
+    ) {
     }
 
-    /**
-     * La demande nouvelle part au responsable des achats. La sienne propre,
-     * il ne la vérifie pas lui-même : elle part aussi au responsable
-     * financier, qui l'encadre.
-     */
+    /** La demande nouvelle part à la première étape non encore signée. */
     public function annoncer(PurchaseRequest $request): void
     {
         $notification = new PurchaseRequestUpdated($request, PurchaseRequestUpdated::SOUMISE);
-        $this->notifier->toRoles(self::ACHETEURS, $notification, $request->requested_by);
-
-        if ($request->requestedBy?->exerce(self::ACHETEURS)) {
-            $this->notifier->toRoles(self::SUPERIEUR_DES_ACHATS, $notification, $request->requested_by);
+        if ($request->approval_step) {
+            $this->notifier->toRoles([$request->approval_step], $notification, $request->requested_by);
         }
     }
 
@@ -111,6 +102,7 @@ class PurchaseRequestService
             }
 
             $request->update(['total_estimated_amount' => $totalEstimated]);
+            $this->approvalWorkflow->initializeRequest($request, $user);
 
             return $request->fresh('lines.item');
         });
@@ -125,6 +117,10 @@ class PurchaseRequestService
      */
     public function update(PurchaseRequest $request, array $data, User $user): PurchaseRequest
     {
+        if (! $user->exerce(['purchasing_manager'])) {
+            throw new RuntimeException('Seul le responsable des achats peut modifier une demande.');
+        }
+
         if (!$request->canBeEdited()) {
             throw new RuntimeException("Cette demande d'achat ne peut plus être modifiée dans son statut actuel.");
         }
@@ -194,6 +190,11 @@ class PurchaseRequestService
             return $request->fresh(['lines.item', 'requestedBy', 'reviewedBy']);
         });
 
+        if ($request->approval_status === PurchaseRequest::APPROVAL_IN_PROGRESS) {
+            $this->approvalWorkflow->restart($request);
+            $request->refresh();
+        }
+
         // Le demandeur apprend ce qui a changé dans sa demande.
         $changements = $this->changements($avant, $request);
         if ($changements !== '' && $request->requestedBy && (int) $request->requestedBy->id !== (int) $user->id) {
@@ -248,43 +249,53 @@ class PurchaseRequestService
     public function approve(PurchaseRequest $request, User $reviewer, ?string $notes = null,
         array $quantites = []): PurchaseRequest
     {
-        if (!$request->canBeReviewed()) {
-            throw new RuntimeException("Cette demande d'achat ne peut pas être approuvée dans son statut actuel.");
-        }
+        $request = DB::transaction(function () use ($request, $reviewer, $notes, $quantites) {
+            $request = PurchaseRequest::query()->lockForUpdate()->findOrFail($request->id);
 
-        $this->refuserSaPropreDemande($request, $reviewer);
+            if (! $request->canBeReviewed()) {
+                throw new RuntimeException("Cette demande d'achat ne peut pas être approuvée dans son statut actuel.");
+            }
 
-        DB::transaction(function () use ($request, $reviewer, $notes, $quantites) {
-            $retenu = 0.0;
+            $this->refuserSaPropreDemande($request, $reviewer);
+            if (! $this->approvalWorkflow->canApprove($request, $reviewer)) {
+                throw new RuntimeException('Cette validation est réservée au responsable de l’étape en cours.');
+            }
+            if ($request->approval_step !== 'purchasing_manager' && $quantites !== []) {
+                throw new RuntimeException('Seul le responsable des achats peut ajuster les quantités.');
+            }
 
-            foreach ($request->lines()->get() as $ligne) {
-                $saisie = $quantites[$ligne->id] ?? null;
-                $quantite = ($saisie === null || $saisie === '') ? (float) $ligne->quantity_requested : (float) $saisie;
+            if ($request->approval_step === 'purchasing_manager') {
+                $retenu = 0.0;
 
-                if ($quantite < 0) {
-                    throw new RuntimeException('Une quantité approuvée ne peut pas être négative.');
+                foreach ($request->lines()->get() as $ligne) {
+                    $saisie = $quantites[$ligne->id] ?? null;
+                    $quantite = ($saisie === null || $saisie === '') ? (float) $ligne->quantity_requested : (float) $saisie;
+
+                    if ($quantite < 0) {
+                        throw new RuntimeException('Une quantité approuvée ne peut pas être négative.');
+                    }
+
+                    $ligne->update(['quantity_approved' => $quantite]);
+                    $retenu += $quantite;
                 }
 
-                $ligne->update(['quantity_approved' => $quantite]);
-                $retenu += $quantite;
+                if ($retenu <= 0) {
+                    throw new RuntimeException(
+                        "Toutes les quantités sont à zéro : refusez plutôt la demande, avec son motif.");
+                }
+
+                $request->recalculateTotal();
             }
 
-            if ($retenu <= 0) {
-                throw new RuntimeException(
-                    "Toutes les quantités sont à zéro : refusez plutôt la demande, avec son motif.");
-            }
-
-            $request->update([
-                'status'       => PurchaseRequest::STATUS_APPROVED,
-                'reviewed_by'  => $reviewer->id,
-                'reviewed_at'  => now(),
-                'review_notes' => $notes,
-            ]);
-            $request->recalculateTotal();
+            return $this->approvalWorkflow->approve($request, $reviewer, $notes)
+                ->load(['lines.item', 'requestedBy', 'reviewedBy']);
         });
-
-        $request = $request->fresh(['lines.item', 'requestedBy', 'reviewedBy']);
-        $this->annoncerDecision($request, $reviewer);
+        if ($request->status === PurchaseRequest::STATUS_APPROVED) {
+            $this->annoncerDecision($request, $reviewer);
+        } elseif ($request->approval_step) {
+            $next = new PurchaseRequestUpdated($request, PurchaseRequestUpdated::A_VALIDER);
+            $this->notifier->toRoles([$request->approval_step], $next, $reviewer->id);
+        }
 
         return $request;
     }
@@ -299,15 +310,12 @@ class PurchaseRequestService
         }
 
         $this->refuserSaPropreDemande($request, $reviewer);
+        if (! $this->approvalWorkflow->canApprove($request, $reviewer)) {
+            throw new RuntimeException('Cette décision est réservée au responsable de l’étape en cours.');
+        }
 
-        $request->update([
-            'status'           => PurchaseRequest::STATUS_REJECTED,
-            'reviewed_by'      => $reviewer->id,
-            'reviewed_at'      => now(),
-            'rejection_reason' => $reason,
-        ]);
-
-        $request = $request->fresh(['lines.item', 'requestedBy', 'reviewedBy']);
+        $request = $this->approvalWorkflow->reject($request, $reviewer, $reason)
+            ->load(['lines.item', 'requestedBy', 'reviewedBy']);
         $this->annoncerDecision($request, $reviewer);
 
         return $request;
@@ -362,6 +370,8 @@ class PurchaseRequestService
 
         $request->update([
             'status' => PurchaseRequest::STATUS_CANCELLED,
+            'approval_status' => PurchaseRequest::APPROVAL_CANCELLED,
+            'approval_step' => null,
         ]);
 
         return $request->fresh();
@@ -378,11 +388,16 @@ class PurchaseRequestService
     public function convertToOrders(PurchaseRequest $request, User $user, ?int $supplierId = null,
         array $lineSuppliers = []): Collection
     {
-        if (!$request->canBeConverted()) {
-            throw new RuntimeException("Seule une demande d'achat approuvée peut être convertie en bon de commande.");
+        if (! $user->exerce(['purchasing_manager'])) {
+            throw new RuntimeException('Seul le responsable des achats peut générer les bons de commande.');
         }
 
         return DB::transaction(function () use ($request, $user, $supplierId, $lineSuppliers) {
+            $request = PurchaseRequest::query()->lockForUpdate()->findOrFail($request->id);
+            if (! $request->canBeConverted()) {
+                throw new RuntimeException("Seule une demande d'achat approuvée peut être convertie en bon de commande.");
+            }
+
             $request->loadMissing('lines.item.supplier');
             $createdOrders = collect();
             $aCommander = $request->lines->filter(fn (PurchaseRequestLine $l) => $l->quantiteRetenue() > 0);
@@ -426,6 +441,9 @@ class PurchaseRequestService
                 }
 
                 $order = $this->createOrderFromLines($request, $supplier, $lines, $user);
+                if ($order->approval_step) {
+                    $this->notifier->toRoles([$order->approval_step], new PurchaseOrderUpdated($order), $user->id);
+                }
                 $createdOrders->push($order);
             }
 
@@ -447,6 +465,9 @@ class PurchaseRequestService
             'supplier_id'         => $supplier->id,
             'purchase_request_id' => $request->id,
             'status'              => PurchaseOrder::STATUS_DRAFT,
+            'approval_status'     => PurchaseOrder::APPROVAL_IN_PROGRESS,
+            'approval_step'       => 'purchasing_manager',
+            'approval_round'      => 1,
             'notes'               => "Généré automatiquement depuis la demande d'achat {$request->number} (" . $request
                 ->departmentLabel() . ")",
             'created_by'          => $user->id,
@@ -454,6 +475,7 @@ class PurchaseRequestService
             'issuer_signature'    => $user->signatureName(),
             'tenant_id'           => $user->tenant_id ?? \App\Models\Tenant::current()?->id,
         ]);
+        $this->approvalWorkflow->initializeOrder($order, $user);
 
         foreach ($lines as $reqLine) {
             PurchaseOrderLine::create([

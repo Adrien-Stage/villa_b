@@ -1201,6 +1201,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 ->name('orders.show');
             Route::get('/bons/{order}/imprimer', [$eco . 'PurchaseOrderController', 'print'])->whereNumber('order')
                 ->name('orders.print');
+            Route::post('/bons/{order}/approuver', [$eco . 'PurchaseOrderController', 'approve'])
+                ->whereNumber('order')->name('orders.approve');
             Route::post('/bons/{order}/envoyer', [$eco . 'PurchaseOrderController', 'send'])->whereNumber('order')
                 ->name('orders.send');
             // Bon parvenu au fournisseur sans email : main propre, téléphone, WhatsApp.

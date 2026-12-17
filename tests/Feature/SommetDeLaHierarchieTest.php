@@ -77,6 +77,7 @@ test("le manager écrit sur l'hébergement, consulte ailleurs", function () {
     $actesDeSupervision = [
         'economat.purchase_requests.approve',
         'economat.purchase_requests.reject',
+        'economat.orders.approve',
         // La direction suit aussi le circuit d'achat de bout en bout :
         // exprimer un besoin, corriger une demande, l'annuler, en tirer la
         // commande (décision du 2026-10-28).

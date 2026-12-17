@@ -39,6 +39,9 @@
             <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold border {{ $statusStyles[$request->status] ?? 'bg-gray-100' }}">
                 {{ $request->statusLabel() }}
             </span>
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold border border-secondary/20 bg-gray-50 text-primary">
+                {{ $request->approvalStatusLabel() }}
+            </span>
         </div>
     </div>
 
@@ -178,7 +181,7 @@
                         class="flex flex-wrap items-end gap-2">
                         @csrf
                         <label class="block">
-                            <span class="block text-[11px] font-medium text-primary/60 mb-1">Note pour le demandeur (facultatif)</span>
+                            <span class="block text-[11px] font-medium text-primary/60 mb-1">Observation pour l'étape suivante (facultatif)</span>
                             <input
                                 type="text"
                                 name="notes"
@@ -191,7 +194,7 @@
                             type="submit"
                             class="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700
                                 text-white text-sm font-semibold rounded-lg transition-colors shadow-sm">
-                            <i data-lucide="check-circle" class="w-4 h-4"></i> Valider aux quantités retenues
+                            <i data-lucide="check-circle" class="w-4 h-4"></i> Valider cette étape
                         </button>
                     </form>
                     <button
@@ -201,7 +204,12 @@
                             text-sm font-semibold rounded-lg transition-colors shadow-sm">
                         <i data-lucide="x-circle" class="w-4 h-4"></i> Refuser la demande
                     </button>
-                    <p class="w-full text-[11px] text-primary/50">Ajustez au besoin les quantités dans le tableau ci-dessous avant de valider : 0 écarte l'article. Le demandeur est averti de chaque changement.</p>
+                    <p class="w-full text-[11px] text-primary/50">
+                        Étape en cours : {{ $approvalSteps[$request->approval_step] ?? 'validation' }}.
+                        @if($request->approval_step === 'purchasing_manager')
+                            Ajustez les quantités si nécessaire : 0 écarte l'article.
+                        @endif
+                    </p>
                 @endif
 
                 @if($peutAnnuler && $request->canBeCancelled())
@@ -222,6 +230,8 @@
         @endif
     </div>
 
+    @include('economat.partials.approval-timeline', ['document' => $request, 'steps' => $approvalSteps])
+
     {{-- Tableau des articles --}}
     <div class="bg-white border border-secondary/20 rounded-xl overflow-hidden shadow-sm">
         <div class="px-5 py-3.5 bg-gray-50/80 border-b border-secondary/15">
@@ -235,7 +245,7 @@
                     @php
                         // L'approbateur saisit ici la quantité qu'il retient ; une fois
                         // décidée, la quantité approuvée s'affiche à côté de la demandée.
-                        $saisie = $canReview && $request->isPending();
+                        $saisie = $canReview && $request->approval_step === 'purchasing_manager';
                         $approuvee = $saisie || $request->lines->contains(fn ($l) => $l->quantity_approved !== null);
                     @endphp
                     <tr>

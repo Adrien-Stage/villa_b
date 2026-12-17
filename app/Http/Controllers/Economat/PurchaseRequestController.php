@@ -8,6 +8,7 @@ use App\Models\StockItem;
 use App\Models\StockRequisition;
 use App\Models\Supplier;
 use App\Services\PermissionResolver;
+use App\Services\ProcurementApprovalWorkflow;
 use App\Services\PurchaseRequestService;
 use App\Support\PrixFournisseurs;
 use Illuminate\Http\JsonResponse;
@@ -23,8 +24,10 @@ class PurchaseRequestController extends Controller
 {
     use \App\Http\Controllers\Concerns\PaginatesLists;
 
-    public function __construct(private PurchaseRequestService $requestService)
-    {
+    public function __construct(
+        private PurchaseRequestService $requestService,
+        private ProcurementApprovalWorkflow $approvalWorkflow
+    ) {
     }
 
     /**
@@ -225,7 +228,7 @@ class PurchaseRequestController extends Controller
         return redirect()
             ->route('economat.purchase_requests.show', $purchaseRequest)
             ->with('success', $purchaseRequest->status === PurchaseRequest::STATUS_PENDING
-                ? "Demande d'achat {$purchaseRequest->number} envoyée au responsable des achats, qui la vérifie."
+                ? "Demande d'achat {$purchaseRequest->number} envoyée dans le circuit de validation."
                 : "Demande d'achat {$purchaseRequest->number} créée.");
     }
 
@@ -320,7 +323,7 @@ class PurchaseRequestController extends Controller
     public function show(PurchaseRequest $purchaseRequest): View
     {
         $purchaseRequest->load(['supplier', 'requestedBy', 'reviewedBy', 'lines.item.suppliers',
-            'purchaseOrders.supplier']);
+            'purchaseOrders.supplier', 'approvals.approver']);
 
         $suppliers = Supplier::query()->active()->orderBy('name')->get();
         $peutConvertir = app(PermissionResolver::class)->allows(Auth::user(), 'economat.purchase_requests.convert');
@@ -341,11 +344,13 @@ class PurchaseRequestController extends Controller
             // Les boutons posent la même question que la route et le service :
             // le droit de décider, et jamais sur sa propre demande.
             'canReview' => app(PermissionResolver::class)->allows(Auth::user(), 'economat.purchase_requests.approve')
-                && !PurchaseRequestService::estSaPropreDemande($purchaseRequest, Auth::user()),
+                && $this->approvalWorkflow->canApprove($purchaseRequest, Auth::user()),
+            'approvalSteps' => ProcurementApprovalWorkflow::REQUEST_STEPS,
             'peutAnnuler' => app(PermissionResolver::class)->allows(Auth::user(), 'economat.purchase_requests.cancel'),
             'canManage' => $peutConvertir,
             'canEdit'   => (app(PermissionResolver::class)->allows(Auth::user(), 'economat.purchase_requests.modifier')
                 || app(PermissionResolver::class)->allows(Auth::user(), 'economat.purchase_requests.convert'))
+                && Auth::user()->exerce(['purchasing_manager'])
                 && $purchaseRequest->canBeEdited(),
             'peutVoirPrix' => self::peutVoirPrix($purchaseRequest),
         ]);
@@ -355,12 +360,13 @@ class PurchaseRequestController extends Controller
     public function print(PurchaseRequest $purchaseRequest): View
     {
         $purchaseRequest->load(['requestedBy', 'reviewedBy', 'lines.item', 'purchaseOrders.supplier',
-            'purchaseOrders.createdBy']);
+            'purchaseOrders.createdBy', 'approvals.approver']);
 
         return view('economat.purchase_requests.print', [
             'request'      => $purchaseRequest,
             'tenant'       => \App\Models\Tenant::first(),
             'peutVoirPrix' => self::peutVoirPrix($purchaseRequest),
+            'approvalSteps' => ProcurementApprovalWorkflow::REQUEST_STEPS,
         ]);
     }
 
@@ -383,8 +389,11 @@ class PurchaseRequestController extends Controller
         }
 
         return back()->with('success', "Demande d'achat {$purchaseRequest->number} approuvée"
-            . ($approuvee->aEteAjustee() ? ' avec des quantités ajustées — l\'économat en est averti' : '')
-            . '. Elle passe au responsable des achats.');
+            . ($approuvee->aEteAjustee() ? ' avec des quantités ajustées.' : '.')
+            . ($approuvee->approval_step
+                ? ' Elle passe à l’étape : ' . (ProcurementApprovalWorkflow::REQUEST_STEPS[$approuvee->approval_step]
+                    ?? $approuvee->approval_step) . '.'
+                : ' Le circuit est terminé ; elle revient au responsable des achats.'));
     }
 
     public function reject(Request $request, PurchaseRequest $purchaseRequest): RedirectResponse

@@ -352,7 +352,7 @@
             <td class="meta-label">Email fournisseur :</td>
             <td class="meta-val">{{ $order->supplier?->email ?? '—' }}</td>
             <td class="meta-label">Statut du bon :</td>
-            <td class="meta-val"><strong>{{ $order->statusLabel() }}</strong></td>
+            <td class="meta-val"><strong>{{ $order->approvalStatusLabel() }}</strong> · {{ $order->statusLabel() }}</td>
         </tr>
         @if($order->purchaseRequest)
             <tr>
@@ -428,47 +428,10 @@
         @endif
     </div>
 
-    <table class="signatures-table">
-        <tr>
-            <td>
-                <div class="signature-title">Le Responsable des Achats</div>
-                <div class="signature-mention">« Bon pour commande & engagement »</div>
-                <div style="margin-top: 4px; font-weight: bold; color: #0f172a; font-size: 9.5px;">
-                    Nom : {{ $order->createdBy?->name ?? 'Service Achats' }}
-                </div>
-                <div style="margin-top: 4px;">
-                    <span class="sig-handwritten">{{ $order->issuerSignature() }}</span>
-                </div>
-                <div class="sig-meta">
-                    ✓ Émis et signé numériquement le {{ $order->created_at->format('d/m/Y à H:i') }}
-                </div>
-            </td>
-            <td>
-                <div class="signature-title">Contrôle de gestion</div>
-                @if($order->purchaseRequest?->reviewed_at && $order->purchaseRequest->status !== 'rejected')
-                    <div class="signature-mention">« Demande {{ $order->purchaseRequest->number }} approuvée »</div>
-                    <div style="margin-top: 4px; font-weight: bold; color: #0f172a; font-size: 9.5px;">
-                        {{ $order->purchaseRequest->reviewedBy?->name ?? '—' }}, le {{ $order->purchaseRequest->reviewed_at->format('d/m/Y') }}
-                    </div>
-                @else
-                    <div class="signature-mention">« Visa »</div>
-                    <div class="signature-line" style="margin-top: 35px;">Nom & Visa : ....................................</div>
-                @endif
-            </td>
-        </tr>
-        <tr>
-            <td>
-                <div class="signature-title">Le Responsable Administratif et Financier (RAF)</div>
-                <div class="signature-mention">« Visa administratif & financier »</div>
-                <div class="signature-line" style="margin-top: 35px;">Nom & Visa : ....................................</div>
-            </td>
-            <td>
-                <div class="signature-title">Le Directeur Général (DG)</div>
-                <div class="signature-mention">« Accord & visa de direction »</div>
-                <div class="signature-line" style="margin-top: 35px;">Nom & Visa : ....................................</div>
-            </td>
-        </tr>
-    </table>
+    @include('economat.partials.approval-signatures-print', [
+        'document' => $order,
+        'steps' => $approvalSteps,
+    ])
 </div>
 
 </body>
