@@ -35,7 +35,9 @@ test('la demande suit RA, contrôle, RAF et DG avec les observations et visas pr
     $raf = approbateurCircuitAchats('finance_manager', 'Responsable Financier');
     $dg = approbateurCircuitAchats('manager', 'Directeur Général');
 
-    $article = StockItem::create(['name' => 'Riz', 'unit' => 'sac', 'is_active' => true]);
+    $article = StockItem::create([
+        'name' => 'Riz', 'unit' => 'sac', 'current_stock' => 37.5, 'is_active' => true,
+    ]);
     $request = app(PurchaseRequestService::class)->create([
         'lines' => [['stock_item_id' => $article->id, 'quantity_requested' => 10]],
     ], $econome);
@@ -46,7 +48,8 @@ test('la demande suit RA, contrôle, RAF et DG avec les observations et visas pr
         ->and($workflow->canApprove($request, $controleur))->toBeFalse();
 
     $this->actingAs($ra)->get(route('economat.purchase_requests.show', $request))
-        ->assertOk()->assertSee('Valider cette étape')->assertSee('Responsable des Achats (RA)');
+        ->assertOk()->assertSee('Valider cette étape')->assertSee('Responsable des Achats (RA)')
+        ->assertSee('Stock restant')->assertSee('37,5');
     app(PurchaseRequestService::class)->approve($request, $ra, 'Quantité confirmée', [
         $request->lines->sole()->id => 8,
     ]);
@@ -81,6 +84,8 @@ test('la demande suit RA, contrôle, RAF et DG avec les observations et visas pr
         ->assertSee('Contrôle Gestion')
         ->assertSee('Responsable Financier')
         ->assertSee('Directeur Général')
+        ->assertSee('Stock restant')
+        ->assertSee('37,5')
         ->assertSee('Budget vérifié');
 });
 

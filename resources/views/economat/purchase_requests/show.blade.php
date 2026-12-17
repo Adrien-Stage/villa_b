@@ -251,6 +251,7 @@
                     <tr>
                         <th class="px-5 py-3 text-left">Article</th>
                         <th class="px-3 py-3 text-center">Unité</th>
+                        <th class="px-5 py-3 text-right">Stock restant</th>
                         <th class="px-5 py-3 text-right">Quantité demandée</th>
                         @if($approuvee)
                             <th class="px-5 py-3 text-right">Quantité approuvée</th>
@@ -269,6 +270,14 @@
                             </td>
                             <td class="px-3 py-3 text-center font-mono font-bold text-xs text-primary/70">
                                 {{ $line->item?->shortUnit() ?? $line->item?->unit }}
+                            </td>
+                            <td class="px-5 py-3 text-right font-mono tabular-nums text-primary/70">
+                                @if($line->item)
+                                    {{ rtrim(rtrim(number_format((float) $line->item->current_stock, 3, ',', ' '), '0'), ',') }}
+                                    {{ $line->item->shortUnit() }}
+                                @else
+                                    —
+                                @endif
                             </td>
                             <td class="px-5 py-3 text-right font-mono font-bold text-primary">
                                 {{ rtrim(rtrim(number_format($line->quantity_requested, 3, ',', ' '), '0'), ',') }}
@@ -303,7 +312,7 @@
                 @if($peutVoirPrix)
                     <tfoot class="bg-gray-50/80 border-t border-secondary/15 font-semibold text-primary">
                         <tr>
-                            <td colspan="{{ $approuvee ? 5 : 4 }}" class="px-5 py-3 text-right">Total estimé de la demande :</td>
+                            <td colspan="{{ $approuvee ? 6 : 5 }}" class="px-5 py-3 text-right">Total estimé de la demande :</td>
                             <td class="px-5 py-3 text-right font-mono text-base font-bold text-primary">
                                 {{ number_format($request->total_estimated_amount / 100, 0, ',', ' ') }} FCFA
                             </td>
