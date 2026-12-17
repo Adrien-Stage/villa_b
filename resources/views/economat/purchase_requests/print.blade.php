@@ -8,7 +8,6 @@
         $fcfa = fn ($v) => number_format((int) round($v) / 100, 0, ',', ' ');
         $qte = fn ($v) => rtrim(rtrim(number_format((float) $v, 3, ',', ' '), '0'), ',');
         $identite = collect([$tenant?->address, $tenant?->phone, $tenant?->email])->filter()->implode(' · ');
-        $decidee = $request->reviewed_at !== null;
     @endphp
     <style>
         @include('partials.impression', ['haut' => '14mm', 'bas' => '16mm', 'pied' => "Demande d'achat ".$request->number])
@@ -44,7 +43,7 @@
         .ajuste { color: #b45309; font-weight: 700; }
         tfoot td { font-weight: 700; border-top: 2px solid #334155; }
         .signatures { width: 100%; border-collapse: collapse; margin-top: 26px; page-break-inside: avoid; }
-        .signatures td { width: 33.33%; border: 1px solid #cbd5e1; padding: 10px; vertical-align: top; height: 100px; }
+        .signatures td { border: 1px solid #cbd5e1; padding: 10px; vertical-align: top; }
         .sig-titre { font-size: 9px; font-weight: 700; text-transform: uppercase; color: #334155; }
         .sig-main { font-family: 'Qwigley', cursive, 'Brush Script MT', sans-serif; font-size: 32px; line-height: 1; color: #1e3a8a; display: inline-block; transform: rotate(-3deg); margin: 6px 0 2px 4px; }
         .mention { margin-top: 14px; font-size: 8.5px; color: #475569; }
@@ -75,7 +74,7 @@
             <div class="numero">
                 {{ $request->number }}
                 <div class="muted" style="font-weight:400">Le {{ $request->created_at->format('d/m/Y à H:i') }}</div>
-                <div class="etat">{{ $request->statusLabel() }}</div>
+                <div class="etat">{{ $request->approvalStatusLabel() }} — {{ $request->statusLabel() }}</div>
             </div>
         </div>
 
@@ -90,13 +89,10 @@
                 @if($request->purpose)<p class="muted" style="font-size:9.5px">{{ $request->purpose }}</p>@endif
             </div>
             <div class="cadre">
-                <h2>Décision</h2>
-                @if($decidee)
-                    <p><strong>{{ $request->status === 'rejected' ? 'Refusée' : 'Approuvée' }}</strong> le {{ $request->reviewed_at->format('d/m/Y') }} par {{ $request->reviewedBy?->name ?? '—' }}</p>
-                    @if($request->status === 'rejected')<p>Motif : {{ $request->rejection_reason }}</p>@endif
-                    @if($request->review_notes)<p class="muted" style="font-size:9.5px">Note : {{ $request->review_notes }}</p>@endif
-                @else
-                    <p>En attente d'approbation par le contrôle de gestion.</p>
+                <h2>Circuit de validation</h2>
+                <p><strong>{{ $request->approvalStatusLabel() }}</strong></p>
+                @if($request->approval_step)
+                    <p>Étape en cours : {{ $approvalSteps[$request->approval_step] ?? $request->approval_step }}</p>
                 @endif
                 @if($request->purchaseOrders->isNotEmpty())
                     <p>Bon(s) : {{ $request->purchaseOrders->map(fn ($o) => $o->number . ($peutVoirPrix ? ' (' . ($o->supplier?->name ?? '—') . ')' : ''))->implode(', ') }}</p>
@@ -147,33 +143,15 @@
             <p class="mention">Les quantités en couleur ont été ajustées à l'approbation : c'est elles qui sont commandées.</p>
         @endif
 
-        <table class="signatures">
-            <tr>
-                <td>
-                    <div class="sig-titre">Le demandeur</div>
-                    <div class="muted">{{ $request->departmentLabel() }}</div>
-                    <div class="sig-main">{{ $request->requestedBy ? \App\Models\User::extractSignatureName($request->requestedBy->name) : '' }}</div>
-                    <div class="muted">{{ $request->requestedBy?->name }}</div>
-                </td>
-                <td>
-                    <div class="sig-titre">Contrôle de gestion</div>
-                    <div class="muted">{{ $decidee ? ($request->status === 'rejected' ? 'Refus' : 'Approbation') : 'Approbation' }}</div>
-                    @if($decidee && $request->reviewedBy)
-                        <div class="sig-main">{{ \App\Models\User::extractSignatureName($request->reviewedBy->name) }}</div>
-                        <div class="muted">{{ $request->reviewedBy->name }}</div>
-                    @endif
-                </td>
-                <td>
-                    <div class="sig-titre">Responsable des achats</div>
-                    <div class="muted">Commande passée</div>
-                    @php $acheteur = $request->purchaseOrders->first()?->createdBy; @endphp
-                    @if($acheteur)
-                        <div class="sig-main">{{ \App\Models\User::extractSignatureName($acheteur->name) }}</div>
-                        <div class="muted">{{ $acheteur->name }}</div>
-                    @endif
-                </td>
-            </tr>
-        </table>
+        <div class="signatures" style="margin-top:24px;border:1px solid #cbd5e1;padding:10px;">
+            <div class="sig-titre">Le demandeur — {{ $request->departmentLabel() }}</div>
+            <div class="sig-main">{{ $request->requestedBy ? \App\Models\User::extractSignatureName($request->requestedBy->name) : '' }}</div>
+            <div class="muted">{{ $request->requestedBy?->name }}</div>
+        </div>
+        @include('economat.partials.approval-signatures-print', [
+            'document' => $request,
+            'steps' => $approvalSteps,
+        ])
     </div>
 </body>
 </html>

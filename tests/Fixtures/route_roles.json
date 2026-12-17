@@ -937,6 +937,11 @@
  "economat.orders.cancel": [
   "purchasing_manager"
  ],
+ "economat.orders.approve": [
+  "finance_manager",
+  "manager",
+  "purchasing_manager"
+ ],
  "economat.orders.create": [
   "purchasing_manager"
  ],
@@ -1004,17 +1009,14 @@
   "purchasing_manager"
  ],
  "economat.purchase_requests.convert": [
-  "manager",
   "purchasing_manager"
  ],
  "economat.purchase_requests.create": [
   "econome",
-  "manager"
+  "manager",
+  "purchasing_manager"
  ],
  "economat.purchase_requests.edit": [
-  "controller",
-  "econome",
-  "manager",
   "purchasing_manager"
  ],
  "economat.purchase_requests.fournisseurs": [
@@ -1060,12 +1062,10 @@
  ],
  "economat.purchase_requests.store": [
   "econome",
-  "manager"
+  "manager",
+  "purchasing_manager"
  ],
  "economat.purchase_requests.update": [
-  "controller",
-  "econome",
-  "manager",
   "purchasing_manager"
  ],
  "economat.receipts.attachments.destroy": [

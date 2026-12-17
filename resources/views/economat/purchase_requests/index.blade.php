@@ -41,7 +41,7 @@
     {{-- Cartes de synthèse --}}
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div class="bg-white border border-amber-200 rounded-xl p-4 shadow-sm bg-amber-50/20">
-            <span class="text-xs text-amber-700 font-medium">À vérifier</span>
+            <span class="text-xs text-amber-700 font-medium">Demandes en cours</span>
             <div class="text-2xl font-bold font-mono text-amber-700 mt-1">{{ $stats['pending'] }}</div>
         </div>
         <div class="bg-white border border-blue-200 rounded-xl p-4 shadow-sm bg-blue-50/20">
@@ -162,7 +162,10 @@
                     <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold {{ $priorityBadges[$req->priority] ?? 'bg-gray-100' }}">{{ $req->priorityLabel() }}</span>
                 </x-table.cell>
                 <x-table.cell align="center" nowrap>
-                    <span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold {{ $statusStyles[$req->status] ?? 'bg-gray-100' }}">{{ $req->statusLabel() }}</span>
+                    <span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold {{ $statusStyles[$req->status] ?? 'bg-gray-100' }}">{{ $req->approvalStatusLabel() }}</span>
+                    @if(in_array($req->status, ['rejected', 'converted', 'cancelled'], true))
+                        <span class="block text-[10px] text-primary/45">{{ $req->statusLabel() }}</span>
+                    @endif
                 </x-table.cell>
                 <x-table.cell align="right" hide="2xl" class="font-mono text-primary/70">{{ $req->lines_count }}</x-table.cell>
                 @if($peutVoirPrix)

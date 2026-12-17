@@ -62,6 +62,9 @@
                     <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold border {{ $statusStyles[$order->status] ?? 'bg-gray-100 text-gray-700 border-gray-200' }}">
                         {{ $order->statusLabel() }}
                     </span>
+                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold border border-secondary/20 bg-gray-50 text-primary">
+                        {{ $order->approvalStatusLabel() }}
+                    </span>
                 </div>
                 <p class="text-xs text-primary/50 mt-1">
                     Émis le <span class="font-medium text-primary/70">{{ $order->created_at->format('d/m/Y à H:i') }}</span>
@@ -207,6 +210,31 @@
             </div>
         </div>
     </div>
+
+    @include('economat.partials.approval-timeline', ['document' => $order, 'steps' => $approvalSteps])
+
+    @if($canApprove)
+        <div class="bg-white border border-amber-200 rounded-xl p-5 shadow-sm">
+            <form method="POST" action="{{ route('economat.orders.approve', $order) }}" class="flex flex-wrap items-end gap-3">
+                @csrf
+                <label class="min-w-[220px] flex-1">
+                    <span class="block text-xs font-medium text-primary/60 mb-1">Observation pour l'étape suivante (facultatif)</span>
+                    <textarea name="notes" rows="2" maxlength="500" class="w-full px-3 py-2 text-sm border border-secondary/30 rounded-lg focus:outline-none focus:border-primary">{{ old('notes') }}</textarea>
+                </label>
+                <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white text-sm font-semibold rounded-lg hover:bg-emerald-700">
+                    <i data-lucide="check-circle" class="w-4 h-4"></i> Valider cette étape
+                </button>
+            </form>
+        </div>
+    @elseif($order->approval_status === \App\Models\PurchaseOrder::APPROVAL_IN_PROGRESS)
+        <p class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+            En attente de validation par {{ $approvalSteps[$order->approval_step] ?? 'le prochain responsable' }}.
+        </p>
+    @elseif($order->approval_status === \App\Models\PurchaseOrder::APPROVAL_VALIDATED && $order->status === \App\Models\PurchaseOrder::STATUS_DRAFT)
+        <p class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+            Le circuit est terminé. Le bon revient au responsable des achats pour son envoi au fournisseur.
+        </p>
+    @endif
 
     {{-- Cartes jumelées : Informations Fournisseur & Signature Numérique Émetteur --}}
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
