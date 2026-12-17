@@ -22,8 +22,7 @@
                 <span>Bons de commande fournisseurs</span>
             </h1>
             <p class="text-sm text-primary/60 mt-1 max-w-3xl">
-                Chaque bon naît d'une demande d'achat approuvée par le contrôle de gestion. Le responsable des achats l'envoie au
-                fournisseur — articles et quantités, sans prix —, l'économat réceptionne la livraison.
+                Les bons suivent les validations du responsable des achats, du RAF et du DG. Après le visa du DG, le responsable des achats les envoie au fournisseur.
             </p>
         </div>
 
@@ -237,7 +236,7 @@
             <x-table.col hide="lg">Émission</x-table.col>
             <x-table.col align="right" hide="2xl">Articles</x-table.col>
             <x-table.col align="right">Montant</x-table.col>
-            <x-table.col>Statut</x-table.col>
+            <x-table.col>Validation / livraison</x-table.col>
             <x-table.col hide="3xl">Signataire</x-table.col>
             <x-table.col actions />
         </x-slot:head>
@@ -270,7 +269,8 @@
                 <x-table.cell align="right" hide="2xl" class="font-mono font-medium text-primary/70">{{ $order->lines_count }}</x-table.cell>
                 <x-table.cell align="right" nowrap class="font-mono font-bold">{{ number_format($order->total_amount / 100, 0, ',', ' ') }} <span class="text-[10px] font-normal text-primary/50">FCFA</span></x-table.cell>
                 <x-table.cell nowrap>
-                    <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold {{ $statusStyles[$order->status] ?? 'bg-gray-100 text-gray-700' }}">{{ $order->statusLabel() }}</span>
+                    <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold border border-secondary/20 bg-gray-50 text-primary">{{ $order->approvalStatusLabel() }}</span>
+                    <span class="block mt-1 text-[10px] text-primary/45">{{ $order->statusLabel() }}</span>
                 </x-table.cell>
                 <x-table.cell hide="3xl" nowrap>
                     @if($order->issuer_signature)

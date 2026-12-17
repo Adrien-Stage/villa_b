@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\PurchaseOrder;
+use App\Services\ProcurementApprovalWorkflow;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 
@@ -31,6 +32,16 @@ class PurchaseOrderUpdated extends Notification
 
     private function headline(): string
     {
+        if ($this->order->status === PurchaseOrder::STATUS_DRAFT
+            && $this->order->approval_status === PurchaseOrder::APPROVAL_IN_PROGRESS) {
+            return 'Bon de commande à valider';
+        }
+
+        if ($this->order->status === PurchaseOrder::STATUS_DRAFT
+            && $this->order->approval_status === PurchaseOrder::APPROVAL_VALIDATED) {
+            return 'Bon de commande validé';
+        }
+
         return match ($this->order->status) {
             PurchaseOrder::STATUS_SENT               => 'Bon de commande envoyé',
             PurchaseOrder::STATUS_PARTIALLY_RECEIVED => 'Livraison partielle reçue',
@@ -48,6 +59,18 @@ class PurchaseOrderUpdated extends Notification
     private function detail(): string
     {
         $supplier = $this->order->supplier?->name ?? 'fournisseur inconnu';
+
+        if ($this->order->status === PurchaseOrder::STATUS_DRAFT
+            && $this->order->approval_status === PurchaseOrder::APPROVAL_IN_PROGRESS) {
+            $step = ProcurementApprovalWorkflow::ORDER_STEPS[$this->order->approval_step] ?? 'la prochaine étape';
+
+            return "Bon {$this->order->number} ({$supplier}) à valider par {$step}.";
+        }
+
+        if ($this->order->status === PurchaseOrder::STATUS_DRAFT
+            && $this->order->approval_status === PurchaseOrder::APPROVAL_VALIDATED) {
+            return "Bon {$this->order->number} ({$supplier}) validé — prêt à être envoyé au fournisseur.";
+        }
 
         return match ($this->order->status) {
             PurchaseOrder::STATUS_SENT => "Bon {$this->order->number} transmis à {$supplier} — {$this->amount()}.",

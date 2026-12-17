@@ -153,6 +153,7 @@ class PermissionCatalog
         'economat.items.transformation.open',
         'economat.items.transformation.packagings',
         'economat.orders.cancel',
+        'economat.orders.approve',
         'economat.orders.creer',
         'economat.orders.receive',
         'economat.orders.send',
@@ -1130,6 +1131,7 @@ class PermissionCatalog
             // bon naît d'une demande d'achat approuvée : le bon saisi de toutes
             // pièces, qui engagerait une dépense sans approbation, n'est plus
             // ouvert qu'à l'administrateur.
+            'economat.orders.approve' => ['finance_manager', 'manager', 'purchasing_manager'],
             'economat.orders.cancel' => ['purchasing_manager'],
             'economat.orders.creer' => ['purchasing_manager'],
             'economat.orders.export' => ['controller', 'manager', 'purchasing_manager'],
@@ -1138,28 +1140,25 @@ class PermissionCatalog
             'economat.orders.send' => ['purchasing_manager'],
             // Le bon parvenu sans email (main propre, téléphone) : même acte qu'un envoi.
             'economat.orders.transmit' => ['purchasing_manager'],
-            'economat.orders.voir' => ['controller', 'manager', 'purchasing_manager'],
+            'economat.orders.voir' => ['controller', 'finance_manager', 'manager', 'purchasing_manager'],
             // Le journal des mouvements : qui consulte le stock le lit.
             'economat.movements.voir' => ['controller', 'econome', 'manager', 'purchasing_manager', 'storekeeper'],
             'economat.movements.export' => ['controller', 'econome', 'manager', 'purchasing_manager', 'storekeeper'],
-            // La demande d'achat part au responsable des achats : il la vérifie,
-            // en ajuste les quantités, la valide ou la refuse, puis en tire les
-            // bons. Le contrôleur de gestion, le responsable financier et la
-            // direction peuvent aussi en décider ; la demande du responsable
-            // des achats lui-même, un autre la valide.
+            // Le droit ouvre la décision, mais l'étape courante et le rôle
+            // exact sont aussi vérifiés par le service de circuit.
             'economat.purchase_requests.approve' => ['controller', 'finance_manager', 'manager', 'purchasing_manager'],
             // Seuls les acteurs du circuit d'approvisionnement (économat, achats, direction)
             // saisissent ou consultent des demandes d'achat : les services expriment leurs
             // besoins via les demandes à l'économat (réquisitions), puis l'économe émet
             // une demande d'achat en cas d'indisponibilité de stock.
             'economat.purchase_requests.cancel' => ['econome', 'manager', 'purchasing_manager'],
-            'economat.purchase_requests.convert' => ['manager', 'purchasing_manager'],
-            'economat.purchase_requests.creer' => ['econome', 'manager'],
+            'economat.purchase_requests.convert' => ['purchasing_manager'],
+            'economat.purchase_requests.creer' => ['econome', 'manager', 'purchasing_manager'],
             // Comparer les fournisseurs d'un article en saisissant une demande.
             'economat.purchase_requests.fournisseurs' => ['manager', 'purchasing_manager'],
-            'economat.purchase_requests.modifier' => ['controller', 'econome', 'manager', 'purchasing_manager'],
+            'economat.purchase_requests.modifier' => ['purchasing_manager'],
             'economat.purchase_requests.reject' => ['controller', 'finance_manager', 'manager', 'purchasing_manager'],
-            'economat.purchase_requests.voir' => ['controller', 'econome', 'manager', 'purchasing_manager'],
+            'economat.purchase_requests.voir' => ['controller', 'finance_manager', 'econome', 'manager', 'purchasing_manager'],
             // Bordereaux de livraison : qui réceptionne les joint ; l'économe
             // seul les retire, et ils partent à la corbeille.
             'economat.receipts.attachments.creer' => ['econome', 'storekeeper'],

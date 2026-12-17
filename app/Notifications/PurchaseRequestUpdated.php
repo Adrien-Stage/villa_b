@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\PurchaseRequest;
 use App\Models\PurchaseRequestLine;
+use App\Services\ProcurementApprovalWorkflow;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 
@@ -24,6 +25,7 @@ class PurchaseRequestUpdated extends Notification
     public const A_COMMANDER = 'a_commander';
     public const REFUSEE = 'refusee';
     public const MODIFIEE = 'modifiee';
+    public const A_VALIDER = 'a_valider';
 
     /**
      * @param  ?string  $changements  pour MODIFIEE : ce qui a changé (« Riz 50 → 40 kg ; Huile retirée »)
@@ -55,6 +57,7 @@ class PurchaseRequestUpdated extends Notification
             self::APPROUVEE   => $this->request
                 ->aEteAjustee() ? "Demande d'achat approuvée, quantités ajustées" : "Demande d'achat approuvée",
             self::A_COMMANDER => "Demande d'achat à commander",
+            self::A_VALIDER => "Demande d'achat à valider",
             self::REFUSEE     => "Demande d'achat refusée",
             default           => "Demande d'achat mise à jour",
         };
@@ -98,6 +101,8 @@ class PurchaseRequestUpdated extends Notification
                 : "{$numero} approuvée" . ($par ? " par {$par}" : '') . ' telle que demandée. Elle passe aux achats.',
             self::A_COMMANDER => "{$numero} approuvée" . ($par ? " par {$par}" : '') . " — {$this->montant()} estimés. "
                 . 'Générez le(s) bon(s) de commande.',
+            self::A_VALIDER => "{$numero} est à valider par "
+                . (ProcurementApprovalWorkflow::REQUEST_STEPS[$this->request->approval_step] ?? 'la prochaine étape') . '.',
             self::REFUSEE => "{$numero} refusée" . ($par ? " par {$par}" : '')
                 . " : {$this->request->rejection_reason}",
             self::MODIFIEE => "{$numero} modifiée" . ($this->par ? " par {$this->par}" : '')

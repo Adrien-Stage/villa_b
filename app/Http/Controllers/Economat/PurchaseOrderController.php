@@ -11,6 +11,7 @@ use App\Models\Supplier;
 use App\Notifications\PurchaseOrderUpdated;
 use App\Services\DocumentExporter;
 use App\Services\Notifier;
+use App\Services\ProcurementApprovalWorkflow;
 use App\Services\PurchaseOrderService;
 use App\Support\Document\Colonne;
 use App\Support\Document\Document;
@@ -40,8 +41,10 @@ class PurchaseOrderController extends Controller
     /** La marchandise arrivée, le responsable des achats sait sa commande servie. */
     private const A_LA_RECEPTION = [...self::WATCHERS, 'purchasing_manager'];
 
-    public function __construct(private Notifier $notifier)
-    {
+    public function __construct(
+        private Notifier $notifier,
+        private ProcurementApprovalWorkflow $approvalWorkflow
+    ) {
     }
 
     public function index(Request $request): View
@@ -77,6 +80,32 @@ class PurchaseOrderController extends Controller
             'stats'     => $stats,
             'filtres'   => $this->filtresAppliques($request),
         ]);
+    }
+
+    public function approve(Request $request, PurchaseOrder $order): RedirectResponse
+    {
+        $validated = $request->validate([
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $approvedOrder = $this->approvalWorkflow->approve($order, Auth::user(), $validated['notes'] ?? null);
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage())->withInput();
+        }
+
+        if ($approvedOrder->approval_step) {
+            $this->notifier->toRoles([$approvedOrder->approval_step], new PurchaseOrderUpdated($approvedOrder),
+                Auth::id());
+        } else {
+            $this->notifier->toRoles(['purchasing_manager'], new PurchaseOrderUpdated($approvedOrder), Auth::id());
+        }
+
+        return back()->with('success', $approvedOrder->approval_step
+            ? "Validation du bon {$order->number} enregistrée. Il passe à l’étape "
+                . (ProcurementApprovalWorkflow::ORDER_STEPS[$approvedOrder->approval_step]
+                    ?? $approvedOrder->approval_step) . '.'
+            : "Bon {$order->number} validé par le DG ; il revient au responsable des achats pour son envoi.");
     }
 
     /**
@@ -266,7 +295,11 @@ class PurchaseOrderController extends Controller
                     'created_by'       => Auth::id(),
                     'issuer_signature' => $signature,
                     'tenant_id'        => $tenantId,
+                    'approval_status'  => PurchaseOrder::APPROVAL_IN_PROGRESS,
+                    'approval_step'    => 'purchasing_manager',
+                    'approval_round'   => 1,
                 ]);
+                $this->approvalWorkflow->initializeOrder($order, $user);
 
                 foreach ($lines as $line) {
                     $unitPriceCentimes = (int) round((float) $line['unit_price'] * 100);
@@ -292,6 +325,12 @@ class PurchaseOrderController extends Controller
             return $orders;
         });
 
+        foreach ($createdOrders as $order) {
+            if ($order->approval_step) {
+                $this->notifier->toRoles([$order->approval_step], new PurchaseOrderUpdated($order), Auth::id());
+            }
+        }
+
         if ($createdOrders->count() === 1) {
             $order = $createdOrders->first();
 
@@ -310,9 +349,14 @@ class PurchaseOrderController extends Controller
     public function show(PurchaseOrder $order): View
     {
         $order->load(['supplier', 'lines.item.category', 'lines.item.packagings', 'createdBy', 'receivedBy',
-            'purchaseRequest', 'receipts.receivedBy', 'receipts.attachments', 'receipts.lines.item', 'invoices']);
+            'purchaseRequest', 'receipts.receivedBy', 'receipts.attachments', 'receipts.lines.item', 'invoices',
+            'approvals.approver']);
 
-        return view('economat.orders.show', compact('order'));
+        return view('economat.orders.show', [
+            'order' => $order,
+            'approvalSteps' => ProcurementApprovalWorkflow::ORDER_STEPS,
+            'canApprove' => $this->approvalWorkflow->canApprove($order, Auth::user()),
+        ]);
     }
 
     /**
@@ -322,7 +366,8 @@ class PurchaseOrderController extends Controller
      */
     public function print(Request $request, PurchaseOrder $order): View
     {
-        $order->load(['supplier', 'lines.item.category', 'createdBy', 'purchaseRequest.reviewedBy']);
+        $order->load(['supplier', 'lines.item.category', 'createdBy', 'purchaseRequest.reviewedBy',
+            'approvals.approver']);
 
         $avecPrix = true;
         if ($request->has('prix')) {
@@ -335,6 +380,7 @@ class PurchaseOrderController extends Controller
             'order'    => $order,
             'avecPrix' => $avecPrix,
             'tenant'   => \App\Models\Tenant::first(),
+            'approvalSteps' => ProcurementApprovalWorkflow::ORDER_STEPS,
         ]);
     }
 
@@ -411,7 +457,11 @@ class PurchaseOrderController extends Controller
             return back()->with('error', 'Ce bon ne peut plus être annulé.');
         }
 
-        $order->update(['status' => PurchaseOrder::STATUS_CANCELLED]);
+        $order->update([
+            'status' => PurchaseOrder::STATUS_CANCELLED,
+            'approval_status' => PurchaseOrder::APPROVAL_CANCELLED,
+            'approval_step' => null,
+        ]);
         // Le dernier bon en attente annulé, la demande sort du circuit.
         $order->purchaseRequest?->archiverSiCommandee();
         // Plus de livraison attendue : le bon de réception en attente est annulé.

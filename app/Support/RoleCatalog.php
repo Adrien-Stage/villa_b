@@ -207,7 +207,7 @@ class RoleCatalog
             [
                 'name' => 'Responsable des achats',
                 'slug' => 'purchasing_manager',
-                'description' => 'Achats : fournisseurs, bons de commande tirés des demandes approuvées et leur envoi, suivi des livraisons',
+                'description' => 'Achats : validation initiale des demandes, fournisseurs, bons de commande, suivi et envoi après validation du RAF et du DG',
                 'module' => 'economat', 'icon' => 'shopping-cart', 'sort_order' => 52, 'is_assignable' => true,
                 'level' => 3, 'statut' => self::ACTIF,
             ],

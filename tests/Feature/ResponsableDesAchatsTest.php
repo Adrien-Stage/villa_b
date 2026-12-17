@@ -26,9 +26,9 @@ uses(RefreshDatabase::class);
  * Le circuit d'achat avec un responsable des achats :
  *   l'économat (ou une alerte de stock) exprime le besoin, envoyé au
  *   responsable des achats ;
- *   le responsable des achats le vérifie et peut en modifier les quantités —
- *   le demandeur est averti de chaque changement ;
- *   il tire le bon et le transmet au fournisseur, ce qui ouvre un bon de
+ *   le responsable des achats vérifie et peut ajuster les quantités ;
+ *   le contrôle, le RAF et le DG valident à leur tour ;
+ *   le responsable des achats tire le bon, qui suit les validations du RAF et du DG avant envoi ;
  *   réception en attente ; la demande part aux archives ;
  *   l'économat remplit ce bon à la livraison, partielle ou complète.
  * Le contrôle de gestion et le responsable financier voient tout le circuit.
@@ -131,19 +131,25 @@ test("le circuit complet : vérification ajustée par les achats, bon transmis, 
     // 2. Le responsable des achats vérifie : 10 kg de riz ramenés à 8, l'huile écartée.
     [$ligneRiz, $ligneHuile] = [$demande->lines->firstWhere('stock_item_id', $riz->id), $demande->lines->firstWhere('stock_item_id', $huile->id)];
     $this->actingAs($acheteur)->get(route('economat.purchase_requests.show', $demande))
-        ->assertOk()->assertSee('Valider aux quantités retenues')->assertSee('quantities[' . $ligneRiz->id . ']', false);
+        ->assertOk()->assertSee('Valider cette étape')->assertSee('quantities[' . $ligneRiz->id . ']', false);
     $this->actingAs($acheteur)->post(route('economat.purchase_requests.approve', $demande), [
         'notes' => 'Stock de sécurité suffisant pour l\'huile',
         'quantities' => [$ligneRiz->id => 8, $ligneHuile->id => 0],
     ])->assertRedirect();
 
     $demande->refresh()->load('lines');
-    expect($demande->status)->toBe(PurchaseRequest::STATUS_APPROVED)
+    expect($demande->status)->toBe(PurchaseRequest::STATUS_PENDING)
+        ->and($demande->approval_step)->toBe('controller')
         ->and((float) $demande->lines->firstWhere('id', $ligneRiz->id)->quantity_approved)->toBe(8.0)
         ->and((float) $demande->lines->firstWhere('id', $ligneRiz->id)->quantity_requested)->toBe(10.0)
         ->and($demande->aEteAjustee())->toBeTrue()
         // 8 kg à 2 500 F : le total suit les quantités retenues.
         ->and($demande->total_estimated_amount)->toBe(2000000);
+
+    app(PurchaseRequestService::class)->approve($demande, membreAchats('controller'), 'Contrôle effectué');
+    app(PurchaseRequestService::class)->approve($demande, membreAchats('finance_manager'), 'Budget validé');
+    app(PurchaseRequestService::class)->approve($demande, membreAchats('manager'), 'Autorisation finale');
+    expect($demande->fresh()->approval_status)->toBe(PurchaseRequest::APPROVAL_VALIDATED);
 
     // Le demandeur apprend les changements apportés à sa demande.
     Notification::assertSentTo($econome, PurchaseRequestUpdated::class, function ($n) use ($econome) {
@@ -161,6 +167,10 @@ test("le circuit complet : vérification ajustée par les achats, bon transmis, 
     expect($bon->lines)->toHaveCount(1)
         ->and((float) $bon->lines->first()->quantity_ordered)->toBe(8.0)
         ->and(GoodsReceipt::query()->count())->toBe(0);
+
+    $workflow = app(\App\Services\ProcurementApprovalWorkflow::class);
+    $workflow->approve($bon, membreAchats('finance_manager'), 'Prix et fournisseur validés');
+    $workflow->approve($bon, membreAchats('manager'), 'Bon autorisé');
 
     // 4. Il le transmet au fournisseur : un bon de réception « en attente » s'ouvre.
     refuseAuxAchats($this->actingAs($econome)->post(route('economat.orders.transmit', $bon), ['moyen' => 'telephone']));
@@ -253,7 +263,7 @@ test("la demande modifiée par le responsable des achats avertit son demandeur d
     });
 });
 
-test("la direction choisit encore son département ; la demande du responsable des achats part à son responsable financier", function () {
+test("la direction choisit son département ; une demande du responsable des achats porte son visa initial et passe au contrôle", function () {
     Notification::fake();
     $article = articleAchats('Savon');
 
@@ -263,19 +273,23 @@ test("la direction choisit encore son département ; la demande du responsable d
         ->assertSessionHas('access_denied_popup', true);
 
     $acheteur = membreAchats('purchasing_manager');
-    $financier = membreAchats('finance_manager');
+    $controleur = membreAchats('controller');
     app(PurchaseRequestService::class)->create([
         'lines' => [['stock_item_id' => $article->id, 'quantity_requested' => 3]],
     ], $acheteur);
 
     Notification::assertNotSentTo($acheteur, PurchaseRequestUpdated::class);
-    Notification::assertSentTo($financier, PurchaseRequestUpdated::class, fn ($n) => $n->etape === PurchaseRequestUpdated::SOUMISE);
+    Notification::assertSentTo($controleur, PurchaseRequestUpdated::class, fn ($n) => $n->etape === PurchaseRequestUpdated::SOUMISE);
 });
 
 test("annuler le bon de commande transmis annule son bon de réception en attente", function () {
     $fournisseur = Supplier::create(['name' => 'Marché', 'phone' => '690000001', 'is_active' => true]);
     $article = articleAchats('Tomates', $fournisseur);
-    $bon = PurchaseOrder::create(['supplier_id' => $fournisseur->id, 'status' => PurchaseOrder::STATUS_DRAFT]);
+    $bon = PurchaseOrder::create([
+        'supplier_id' => $fournisseur->id,
+        'status' => PurchaseOrder::STATUS_DRAFT,
+        'approval_status' => PurchaseOrder::APPROVAL_VALIDATED,
+    ]);
     $bon->lines()->create(['stock_item_id' => $article->id, 'quantity_ordered' => 6, 'unit_price' => 50000]);
     $acheteur = membreAchats('purchasing_manager');
 
@@ -306,7 +320,7 @@ test("le bon envoyé au fournisseur ne porte jamais de prix", function () {
         ->not->toContain('34 567')->not->toContain('414 804');
 });
 
-test("le responsable financier peut valider une demande ; l'économe, qui demande, non", function () {
+test("le RAF ne peut valider qu'après le RA et le contrôle de gestion", function () {
     $article = articleAchats('Farine');
     $demande = app(PurchaseRequestService::class)->create([
         'department' => 'economat',
@@ -316,8 +330,15 @@ test("le responsable financier peut valider une demande ; l'économe, qui demand
     refuseAuxAchats($this->actingAs(membreAchats('econome'))->post(route('economat.purchase_requests.approve', $demande)));
     expect($demande->fresh()->status)->toBe(PurchaseRequest::STATUS_PENDING);
 
-    $this->actingAs(membreAchats('finance_manager'))->post(route('economat.purchase_requests.approve', $demande))->assertRedirect();
-    expect($demande->fresh()->status)->toBe(PurchaseRequest::STATUS_APPROVED)
+    $ra = membreAchats('purchasing_manager');
+    $controleur = membreAchats('controller');
+    $raf = membreAchats('finance_manager');
+    app(PurchaseRequestService::class)->approve($demande, $ra);
+    app(PurchaseRequestService::class)->approve($demande, $controleur);
+
+    $this->actingAs($raf)->post(route('economat.purchase_requests.approve', $demande))->assertRedirect();
+    expect($demande->fresh()->status)->toBe(PurchaseRequest::STATUS_PENDING)
+        ->and($demande->fresh()->approval_step)->toBe('manager')
         // Sans ajustement, la quantité approuvée est celle demandée.
         ->and((float) $demande->fresh()->lines->first()->quantity_approved)->toBe(4.0);
 });
@@ -329,7 +350,7 @@ test("une approbation où tout est ramené à zéro est refusée : c'est un refu
         'lines' => [['stock_item_id' => $article->id, 'quantity_requested' => 4]],
     ], membreAchats('econome'));
 
-    $this->actingAs(membreAchats('controller'))->post(route('economat.purchase_requests.approve', $demande), [
+    $this->actingAs(membreAchats('purchasing_manager'))->post(route('economat.purchase_requests.approve', $demande), [
         'quantities' => [$demande->lines->first()->id => 0],
     ])->assertSessionHas('error');
 

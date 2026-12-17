@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
  * Demande d'achat interne (Purchase Request).
@@ -14,14 +15,27 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Émise par un responsable de département (restaurant, cuisine, bar, housekeeping, économe...)
  * pour exprimer un besoin d'approvisionnement externe.
  *
- * Le circuit : le contrôleur de gestion l'approuve — ajustant au besoin les
- * quantités — ou la refuse ; le responsable des achats en tire le(s) bon(s)
- * de commande et les envoie aux fournisseurs. Quand plus aucun de ses bons
- * n'attend d'envoi, la demande est archivée.
+ * Le circuit suit les validations du responsable des achats, du contrôle de
+ * gestion, du responsable financier et de la direction. Le responsable des
+ * achats en tire ensuite les bons de commande.
  */
 class PurchaseRequest extends Model
 {
     use HasFactory;
+
+    public const APPROVAL_DRAFT = 'draft';
+    public const APPROVAL_IN_PROGRESS = 'in_progress';
+    public const APPROVAL_VALIDATED = 'validated';
+    public const APPROVAL_REJECTED = 'rejected';
+    public const APPROVAL_CANCELLED = 'cancelled';
+
+    public const APPROVAL_STATUSES = [
+        self::APPROVAL_DRAFT => 'Brouillon',
+        self::APPROVAL_IN_PROGRESS => 'En cours',
+        self::APPROVAL_VALIDATED => 'Validé',
+        self::APPROVAL_REJECTED => 'Refusé',
+        self::APPROVAL_CANCELLED => 'Annulé',
+    ];
 
     public const STATUS_PENDING   = 'pending';
     public const STATUS_APPROVED  = 'approved';
@@ -73,12 +87,16 @@ class PurchaseRequest extends Model
         'reviewed_at',
         'archived_at',
         'tenant_id',
+        'approval_status',
+        'approval_step',
+        'approval_round',
     ];
 
     protected $casts = [
         'reviewed_at'            => 'datetime',
         'archived_at'            => 'datetime',
         'total_estimated_amount' => 'integer',
+        'approval_round' => 'integer',
     ];
 
     protected static function boot(): void
@@ -146,6 +164,22 @@ class PurchaseRequest extends Model
         return $this->hasMany(PurchaseOrder::class);
     }
 
+    public function approvals(): MorphMany
+    {
+        return $this->morphMany(ProcurementApproval::class, 'approvable')->orderBy('approval_round')->orderBy('id');
+    }
+
+    public function approvalForStep(string $step): ?ProcurementApproval
+    {
+        return $this->approvals->first(fn (ProcurementApproval $approval) => $approval->approval_round === $this->approval_round
+            && $approval->step === $step);
+    }
+
+    public function approvalStatusLabel(): string
+    {
+        return self::APPROVAL_STATUSES[$this->approval_status] ?? $this->approval_status;
+    }
+
     // ── Scopes ───────────────────────────────────────────────────────────────
 
     public function scopePending(Builder $query): Builder
@@ -191,7 +225,8 @@ class PurchaseRequest extends Model
 
     public function canBeReviewed(): bool
     {
-        return $this->status === self::STATUS_PENDING;
+        return $this->status === self::STATUS_PENDING
+            && $this->approval_status === self::APPROVAL_IN_PROGRESS;
     }
 
     public function canBeEdited(): bool
@@ -201,7 +236,8 @@ class PurchaseRequest extends Model
 
     public function canBeConverted(): bool
     {
-        return $this->status === self::STATUS_APPROVED;
+        return $this->status === self::STATUS_APPROVED
+            && $this->approval_status === self::APPROVAL_VALIDATED;
     }
 
     public function canBeCancelled(): bool
