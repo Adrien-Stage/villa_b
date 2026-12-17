@@ -834,7 +834,7 @@ class BusinessReportingService
                     'title' => (float) $item->current_stock <= 0 ? 'Rupture de stock'
                         : ($item->isBelowSafetyStock() ? 'Stock de sécurité entamé' : 'Stock sous le SA'),
                     'message' => "{$item->name} : {$item->current_stock} {$item->unit} (SA {$item->alertStockLevel()}"
-                        . ($item->safety_stock !== null ? ", SS {$item->safety_stock}" : '') . ').',
+                        .($item->safety_stock !== null ? ", SS {$item->safety_stock}" : '').').',
                     'at' => now()->format('d/m/Y'),
                 ];
             });
