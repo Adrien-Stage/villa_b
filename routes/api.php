@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\CorbeilleController;
+use App\Http\Controllers\Api\DemoBridgeController;
 use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\EstablishmentController;
 use App\Http\Controllers\Api\PermissionMatrixController;
@@ -92,6 +93,11 @@ Route::middleware('orchestration.token')->group(function () {
 
     Route::get('/etablissement', [EstablishmentController::class, 'show'])->name('api.etablissement.show');
     Route::put('/etablissement', [EstablishmentController::class, 'update'])->name('api.etablissement.update');
+
+    // Passerelle jeu de démonstration (facturation, grand livre, clôtures, médias, purge)
+    Route::post('/demo/finalize', [DemoBridgeController::class, 'finalize'])->name('api.demo.finalize');
+    Route::post('/demo/assets', [DemoBridgeController::class, 'uploadAsset'])->name('api.demo.assets');
+    Route::post('/demo/purge', [DemoBridgeController::class, 'purge'])->name('api.demo.purge');
 });
 
 Route::prefix('reporting')->middleware(['module:api', 'reporting.token'])->group(function () {
