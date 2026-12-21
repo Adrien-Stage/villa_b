@@ -23,7 +23,7 @@ class PermissionLabels
         'partners' => 'Partenaires et comptes dépôt',
         'housekeeping' => 'Housekeeping', 'restaurant' => 'Restaurant', 'shop' => 'Boutique',
         'economat' => 'Économat', 'technique' => 'Technique', 'accounting' => 'Comptabilité', 'achats' => 'Achats', 'pilotage' => 'Pilotage', 'analytics' => 'Analytique',
-        'editions' => 'Éditions', 'planning' => 'Planning', 'rh' => 'Ressources humaines', 'settings' => 'Paramètres', 'users' => 'Utilisateurs', 'droits' => 'Rôles & droits',
+        'editions' => 'Éditions', 'planning' => 'Planning', 'rh' => 'Ressources humaines', 'reprise' => 'Reprise des données', 'settings' => 'Paramètres', 'users' => 'Utilisateurs', 'droits' => 'Rôles & droits',
         'interventions' => 'Interventions', 'audit' => "Journal d'audit", 'support' => 'Support',
         'test-popup' => 'Divers',
     ];
@@ -46,6 +46,7 @@ class PermissionLabels
         'economat' => 'Économat',
         'technique' => 'Technique',
         'rh' => 'Ressources humaines',
+        'reprise' => 'Reprise des données',
         'comptabilite' => 'Comptabilité & finances',
         'commun' => 'Commun à tout le personnel',
         'administration' => 'Administration',
@@ -136,6 +137,7 @@ class PermissionLabels
 
         'rh.mon_dossier' => 'commun',
         'rh' => 'rh',
+        'reprise' => 'reprise',
 
         'accounting' => 'comptabilite',
         'rooms.cost_sheets' => 'comptabilite',
@@ -654,6 +656,31 @@ class PermissionLabels
         'rh.dossiers.pieces.voir' => ['Pièces justificatives RH', 'Consulter et télécharger'],
         'rh.dossiers.pieces.creer' => ['Pièces justificatives RH', 'Déposer ou remplacer'],
         'rh.dossiers.pieces.supprimer' => ['Pièces justificatives RH', 'Supprimer une pièce'],
+
+        // ── Reprise des données ──
+        'reprise.dossiers.voir' => ['Dossiers de reprise', 'Consulter dossiers et rapports'],
+        'reprise.dossiers.creer' => ['Dossiers de reprise', 'Ouvrir un dossier'],
+        'reprise.dossiers.close' => ['Dossiers de reprise', 'Clôturer un dossier'],
+        'reprise.dossiers.supprimer' => ['Dossiers de reprise', 'Mettre un dossier à la corbeille'],
+        'reprise.dossiers.export' => ['Dossiers de reprise', 'Exporter le rapprochement CSV'],
+        'reprise.carnets.creer' => ['Carnets & lots papier', 'Déclarer un carnet ou une plage'],
+        'reprise.justificatifs.voir' => ['Justificatifs privés de reprise', 'Consulter et télécharger'],
+        'reprise.justificatifs.creer' => ['Justificatifs privés de reprise', 'Déposer un scan ou classeur'],
+        'reprise.justificatifs.supprimer' => ['Justificatifs privés de reprise', 'Supprimer un justificatif'],
+        'reprise.pieces.creer' => ['Pièces de reprise', 'Saisir un brouillon'],
+        'reprise.pieces.modifier' => ['Pièces de reprise', 'Arbitrer un conflit'],
+        'reprise.pieces.import' => ['Pièces de reprise', 'Importer CSV / XLSX'],
+        'reprise.pieces.preview' => ['Pièces de reprise', 'Exécuter l\'aperçu sans écriture'],
+        'reprise.pieces.valider' => ['Pièces de reprise', 'Valider un brouillon pour intégration'],
+        'reprise.pieces.appliquer' => ['Pièces de reprise', 'Appliquer les pièces opérationnelles'],
+        'reprise.pieces.appliquer_financier' => ['Pièces de reprise', 'Appliquer pièces financières, caisse & bascule'],
+        'reprise.pieces.supprimer' => ['Pièces de reprise', 'Annuler une pièce'],
+        'reprise.mappings.voir' => ['Correspondances & Modèles', 'Consulter et télécharger les modèles'],
+        'reprise.mappings.creer' => ['Correspondances & Modèles', 'Enregistrer une correspondance'],
+        'reprise.mappings.supprimer' => ['Correspondances & Modèles', 'Supprimer une correspondance'],
+        'reprise.archive.voir' => ['Archive historique', 'Consulter l\'archive en lecture seule'],
+        'reprise.archive.creer' => ['Archive historique', 'Classer une pièce historique'],
+        'reprise.archive.export' => ['Archive historique', 'Exporter l\'archive CSV'],
 
         // ── Divers ──
         'test-popup.voir' => ['Fenêtre de test', 'Consulter'],

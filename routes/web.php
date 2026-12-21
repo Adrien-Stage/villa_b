@@ -898,6 +898,62 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->whereNumber(['employe', 'document'])->name('dossiers.pieces.destroy');
     });
 
+    // --- REPRISE DES DONNÉES (Migration, Pannes & Archive historique) ---
+    Route::prefix('reprise')->name('reprise.')->middleware('permission')->group(function () {
+        $cases = App\Http\Controllers\Reprise\RecoveryCaseController::class;
+        $items = App\Http\Controllers\Reprise\RecoveryItemController::class;
+        $mappings = App\Http\Controllers\Reprise\RecoveryMappingController::class;
+        $archive = App\Http\Controllers\Reprise\RecoveryArchiveController::class;
+
+        Route::get('/dossiers', [$cases, 'index'])->name('dossiers.index');
+        Route::get('/dossiers/nouveau', [$cases, 'create'])->name('dossiers.create');
+        Route::post('/dossiers', [$cases, 'store'])->name('dossiers.store');
+        Route::get('/dossiers/{dossier}', [$cases, 'show'])->whereNumber('dossier')->name('dossiers.show');
+        Route::post('/dossiers/{dossier}/cloturer', [$cases, 'close'])->whereNumber('dossier')->name('dossiers.close');
+        Route::delete('/dossiers/{dossier}', [$cases, 'destroy'])->whereNumber('dossier')->name('dossiers.destroy');
+        Route::get('/dossiers/{dossier}/rapport', [$cases, 'report'])->whereNumber('dossier')->name('dossiers.report');
+        Route::get('/dossiers/{dossier}/export', [$cases, 'export'])->whereNumber('dossier')->name('dossiers.export');
+
+        Route::post('/dossiers/{dossier}/carnets', [$cases, 'storeRegister'])->whereNumber('dossier')->name('carnets.store');
+        Route::post('/dossiers/{dossier}/justificatifs', [$cases, 'storeAttachment'])->whereNumber('dossier')->name('justificatifs.store');
+        Route::get('/dossiers/{dossier}/justificatifs/{justificatif}', [$cases, 'downloadAttachment'])
+            ->whereNumber(['dossier', 'justificatif'])->name('justificatifs.show');
+        Route::delete('/dossiers/{dossier}/justificatifs/{justificatif}', [$cases, 'destroyAttachment'])
+            ->whereNumber(['dossier', 'justificatif'])->name('justificatifs.destroy');
+
+        Route::post('/dossiers/{dossier}/pieces', [$items, 'store'])->whereNumber('dossier')->name('pieces.store');
+        Route::post('/dossiers/{dossier}/pieces/import-apercu', [$items, 'importPreview'])
+            ->whereNumber('dossier')->name('pieces.import_preview');
+        Route::post('/dossiers/{dossier}/pieces/import-confirmer', [$items, 'importCommit'])
+            ->whereNumber('dossier')->name('pieces.import_commit');
+        Route::post('/dossiers/{dossier}/pieces/apercu', [$items, 'preview'])
+            ->whereNumber('dossier')->name('pieces.preview');
+        Route::post('/dossiers/{dossier}/pieces/appliquer-lot', [$items, 'applyBatch'])
+            ->whereNumber('dossier')->name('pieces.apply_batch');
+        Route::post('/dossiers/{dossier}/pieces/{piece}/conflit', [$items, 'resolve'])
+            ->whereNumber(['dossier', 'piece'])->name('pieces.resolve');
+        Route::post('/dossiers/{dossier}/pieces/{piece}/valider', [$items, 'validateItem'])
+            ->whereNumber(['dossier', 'piece'])->name('pieces.validate');
+        Route::post('/dossiers/{dossier}/pieces/{piece}/appliquer', [$items, 'apply'])
+            ->whereNumber(['dossier', 'piece'])->name('pieces.apply');
+        Route::post('/dossiers/{dossier}/pieces/{piece}/appliquer-financier', [$items, 'applyFinancial'])
+            ->whereNumber(['dossier', 'piece'])->name('pieces.apply_financial');
+        Route::post('/dossiers/{dossier}/pieces/{piece}/annuler', [$items, 'cancel'])
+            ->whereNumber(['dossier', 'piece'])->name('pieces.cancel');
+
+        Route::get('/correspondances', [$mappings, 'index'])->name('mappings.index');
+        Route::post('/correspondances', [$mappings, 'store'])->name('mappings.store');
+        Route::delete('/correspondances/{mapping}', [$mappings, 'destroy'])->whereNumber('mapping')->name('mappings.destroy');
+        Route::get('/correspondances/modele/{type}', [$mappings, 'downloadTemplate'])->name('mappings.template');
+
+        Route::get('/archive', [$archive, 'index'])->name('archive.index');
+        Route::post('/archive', [$archive, 'store'])->name('archive.store');
+        Route::get('/archive/export', [$archive, 'export'])->name('archive.export');
+        Route::get('/archive/{archive}', [$archive, 'show'])->whereNumber('archive')->name('archive.show');
+        Route::get('/archive/{archive}/justificatif', [$archive, 'attachment'])
+            ->whereNumber('archive')->name('archive.attachment');
+    });
+
     // --- UTILISATEURS (staff) ---
     Route::prefix('users')->name('users.')->middleware('permission')->group(function () {
         Route::get('/', [UserManagementController::class, 'index'])->name('index');

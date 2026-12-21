@@ -271,6 +271,34 @@ class LedgerService
     }
 
     /**
+     * Reprise de bascule en cours d'exercice : permet d'importer les soldes
+     * de départ (bilan + auxiliaires clients/fournisseurs, et cumuls autorisés)
+     * à une date d'effet choisie, avec idempotence sur la pièce source.
+     *
+     * @param  array<int, array{account: string, debit?: int, credit?: int, auxiliary?: Model|null}>  $balances
+     */
+    public function postCutoverBalance(
+        CarbonInterface $cutoverDate,
+        array $balances,
+        Model $source,
+        string $reference,
+        ?string $label = null,
+        ?CarbonInterface $valueDate = null,
+    ): JournalEntry {
+        return $this->post(
+            journalCode: Journal::MISC,
+            date: $cutoverDate,
+            label: $label ?? "Reprise de bascule en cours d'exercice — {$reference}",
+            lines: $balances,
+            source: $source,
+            schema: 'cutover_balance',
+            reference: $reference,
+            autoPost: true,
+            valueDate: $valueDate,
+        );
+    }
+
+    /**
      * Période couvrant une date, en ouvrant l'exercice au besoin.
      * Un établissement qui saisit sa première écriture ne doit pas avoir à
      * créer son exercice à la main.
