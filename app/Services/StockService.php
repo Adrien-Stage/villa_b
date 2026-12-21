@@ -6,6 +6,7 @@ use App\Models\StockCount;
 use App\Models\StockItem;
 use App\Models\StockMovement;
 use App\Notifications\StockItemBelowThreshold;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -39,13 +40,15 @@ class StockService
         string $sourceType = StockMovement::SOURCE_MANUAL,
         ?int $sourceId = null,
         ?string $reason = null,
-        ?string $niveau = null
+        ?string $niveau = null,
+        ?CarbonInterface $occurredAt = null,
     ): StockMovement {
         if ($quantity <= 0) {
             throw new \InvalidArgumentException('La quantité entrée doit être positive.');
         }
 
-        return DB::transaction(function () use ($item, $quantity, $unitCost, $sourceType, $sourceId, $reason, $niveau) {
+        return DB::transaction(function () use ($item, $quantity, $unitCost, $sourceType, $sourceId, $reason, $niveau,
+            $occurredAt) {
             // Verrou pessimiste : deux réceptions simultanées du même article ne
             // doivent pas se baser sur le même stock de départ.
             $item = StockItem::lockForUpdate()->find($item->id);
@@ -68,7 +71,7 @@ class StockService
             $etat = $this->conditionnements->appliquer($item, $currentQty, $quantity, $niveau);
 
             return $this->log($item, StockMovement::TYPE_IN, $quantity, $unitCost, $sourceType, $sourceId, $reason,
-                $etat);
+                $etat, null, $occurredAt);
         });
     }
 
@@ -84,9 +87,14 @@ class StockService
      * les entrées suivantes. Au grand livre, cette valeur entre par les
      * à-nouveaux du comptable, pas par le night audit.
      */
-    public function recordOpening(StockItem $item, float $quantity, int $unitCost, ?string $reason = null,
-        ?string $niveau = null): StockMovement
-    {
+    public function recordOpening(
+        StockItem $item,
+        float $quantity,
+        int $unitCost,
+        ?string $reason = null,
+        ?string $niveau = null,
+        ?CarbonInterface $occurredAt = null,
+    ): StockMovement {
         if ($quantity <= 0) {
             throw new \InvalidArgumentException('La quantité reprise doit être positive.');
         }
@@ -95,7 +103,7 @@ class StockService
             throw new \InvalidArgumentException('Le coût unitaire du stock repris est obligatoire.');
         }
 
-        return DB::transaction(function () use ($item, $quantity, $unitCost, $reason, $niveau) {
+        return DB::transaction(function () use ($item, $quantity, $unitCost, $reason, $niveau, $occurredAt) {
             $item = StockItem::lockForUpdate()->find($item->id);
             $this->ensureStoreNotFrozen(StockMovement::SOURCE_OPENING);
 
@@ -120,7 +128,9 @@ class StockService
                 StockMovement::SOURCE_OPENING,
                 null,
                 $reason ?? 'Reprise du stock initial',
-                $etat
+                $etat,
+                null,
+                $occurredAt
             );
         });
     }
@@ -135,7 +145,9 @@ class StockService
         string $sourceType = StockMovement::SOURCE_MANUAL,
         ?int $sourceId = null,
         ?string $reason = null,
-        ?string $niveau = null
+        ?string $niveau = null,
+        ?CarbonInterface $occurredAt = null,
+        bool $notify = true,
     ): StockMovement {
         if ($quantity <= 0) {
             throw new \InvalidArgumentException('La quantité sortie doit être positive.');
@@ -148,7 +160,7 @@ class StockService
         $reachedOutOfStock = null;
 
         $movement = DB::transaction(function () use ($item, $quantity, $sourceType, $sourceId, $reason, $niveau,
-            &$crossedThreshold, &$crossedSafetyStock, &$reachedOutOfStock) {
+            $occurredAt, &$crossedThreshold, &$crossedSafetyStock, &$reachedOutOfStock) {
             $item = StockItem::lockForUpdate()->find($item->id);
             $this->ensureStoreNotFrozen($sourceType);
 
@@ -183,10 +195,10 @@ class StockService
             }
 
             return $this->log($item, StockMovement::TYPE_OUT, -$quantity, $item->average_cost, $sourceType, $sourceId,
-                $reason, $etat, $lots === [] ? null : ['lot_allocations' => $lots]);
+                $reason, $etat, $lots === [] ? null : ['lot_allocations' => $lots], $occurredAt);
         });
 
-        if ($crossedThreshold || $reachedOutOfStock) {
+        if ($notify && ($crossedThreshold || $reachedOutOfStock)) {
             // afterCommit : ce service peut être appelé depuis une transaction
             // englobante (livraison d'une demande). On n'alerte pas sur un
             // déstockage qui finirait par être annulé.
@@ -195,7 +207,7 @@ class StockService
                     new StockItemBelowThreshold($crossedThreshold ?? $reachedOutOfStock)));
         }
 
-        if ($crossedSafetyStock) {
+        if ($notify && $crossedSafetyStock) {
             DB::afterCommit(fn () => app(Notifier::class)
                 ->toRoles(['econome', 'manager', 'finance_manager', 'purchasing_manager'],
                     new StockItemBelowThreshold($crossedSafetyStock, StockItemBelowThreshold::STAGE_SAFETY)));
@@ -500,6 +512,7 @@ class StockService
         ?string $reason,
         ?array $conditionnements = null,
         ?array $details = null,
+        ?CarbonInterface $occurredAt = null,
     ): StockMovement {
         return StockMovement::create([
             'stock_item_id' => $item->id,
@@ -518,7 +531,7 @@ class StockService
             'source_id'     => $sourceId,
             'reason'        => $reason,
             'user_id'       => Auth::id(),
-            'occurred_at'   => now(),
+            'occurred_at'   => $occurredAt ?? now(),
             'tenant_id'     => $item->tenant_id,
         ]);
     }
