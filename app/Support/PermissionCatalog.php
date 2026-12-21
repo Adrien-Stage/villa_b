@@ -387,6 +387,23 @@ class PermissionCatalog
         'rh.dossiers.contrats.creer',
         'rh.dossiers.pieces.creer',
         'rh.dossiers.pieces.supprimer',
+        'reprise.dossiers.creer',
+        'reprise.dossiers.close',
+        'reprise.dossiers.supprimer',
+        'reprise.carnets.creer',
+        'reprise.justificatifs.creer',
+        'reprise.justificatifs.supprimer',
+        'reprise.pieces.creer',
+        'reprise.pieces.modifier',
+        'reprise.pieces.import',
+        'reprise.pieces.preview',
+        'reprise.pieces.valider',
+        'reprise.pieces.appliquer',
+        'reprise.pieces.appliquer_financier',
+        'reprise.pieces.supprimer',
+        'reprise.mappings.creer',
+        'reprise.mappings.supprimer',
+        'reprise.archive.creer',
         // Administration : rôles et droits de l'hôtel, interventions.
         'droits.apercu',
         'droits.exceptions.creer',
@@ -425,6 +442,21 @@ class PermissionCatalog
             'shop.products.labels', 'shop.products.labels.pdf', 'shop.products.qr' => 'shop.products.labels',
             'shop.scanner.session.store', 'shop.scanner.session.poll', 'shop.scanner.show', 'shop.scanner.scan' => 'shop.scanner.creer',
             'analytics.occupancy', 'analytics.clients', 'analytics.rankings', 'analytics.export' => 'analytics.voir',
+            'reprise.dossiers.report' => 'reprise.dossiers.voir',
+            'reprise.carnets.store' => 'reprise.carnets.creer',
+            'reprise.justificatifs.store' => 'reprise.justificatifs.creer',
+            'reprise.justificatifs.show' => 'reprise.justificatifs.voir',
+            'reprise.justificatifs.destroy' => 'reprise.justificatifs.supprimer',
+            'reprise.pieces.store' => 'reprise.pieces.creer',
+            'reprise.pieces.import_preview', 'reprise.pieces.import_commit' => 'reprise.pieces.import',
+            'reprise.pieces.preview' => 'reprise.pieces.preview',
+            'reprise.pieces.resolve' => 'reprise.pieces.modifier',
+            'reprise.pieces.validate' => 'reprise.pieces.valider',
+            'reprise.pieces.apply', 'reprise.pieces.apply_batch' => 'reprise.pieces.appliquer',
+            'reprise.pieces.apply_financial' => 'reprise.pieces.appliquer_financier',
+            'reprise.pieces.cancel' => 'reprise.pieces.supprimer',
+            'reprise.mappings.template' => 'reprise.mappings.voir',
+            'reprise.archive.attachment' => 'reprise.justificatifs.voir',
             default => null,
         };
         if ($droitExplicite !== null) {
@@ -798,7 +830,8 @@ class PermissionCatalog
             // confidentiels restent strictement protégés.
             if (self::estLecture($droit) && !str_ends_with($droit, '.export')
                 && !str_starts_with($droit, 'reception.pos.')
-                && !str_starts_with($droit, 'rh.dossiers.pieces.')) {
+                && !str_starts_with($droit, 'rh.dossiers.pieces.')
+                && !str_starts_with($droit, 'reprise.justificatifs.')) {
                 $roles[] = RoleCatalog::SUPPORT;
             }
 
@@ -1487,6 +1520,96 @@ class PermissionCatalog
             'rh.dossiers.pieces.voir' => ['manager', 'rh_manager'],
             'rh.dossiers.pieces.creer' => ['manager', 'rh_manager'],
             'rh.dossiers.pieces.supprimer' => ['manager', 'rh_manager'],
+
+            // ── Reprise des données (Migration, Pannes & Archive) ──
+            'reprise.dossiers.voir' => [
+                'controller', 'manager', 'finance_manager', 'accountant',
+                'reception_chief', 'restaurant_manager', 'restaurant_chief',
+                'shop_manager', 'housekeeping_leader', 'econome', 'purchasing_manager',
+            ],
+            'reprise.dossiers.creer' => [
+                'manager', 'finance_manager', 'accountant',
+                'reception_chief', 'restaurant_manager', 'restaurant_chief',
+                'shop_manager', 'housekeeping_leader', 'econome', 'purchasing_manager',
+            ],
+            'reprise.dossiers.close' => ['manager', 'finance_manager', 'accountant'],
+            'reprise.dossiers.supprimer' => ['manager', 'finance_manager'],
+            'reprise.dossiers.export' => ['controller', 'manager', 'finance_manager', 'accountant'],
+            'reprise.carnets.creer' => [
+                'manager', 'finance_manager', 'accountant',
+                'reception_chief', 'restaurant_manager', 'restaurant_chief',
+                'shop_manager', 'housekeeping_leader', 'econome', 'purchasing_manager',
+            ],
+            'reprise.justificatifs.voir' => [
+                'controller', 'manager', 'finance_manager', 'accountant',
+                'reception_chief', 'restaurant_manager', 'restaurant_chief',
+                'shop_manager', 'housekeeping_leader', 'econome', 'purchasing_manager',
+            ],
+            'reprise.justificatifs.creer' => [
+                'manager', 'finance_manager', 'accountant',
+                'reception_chief', 'restaurant_manager', 'restaurant_chief',
+                'shop_manager', 'housekeeping_leader', 'econome', 'purchasing_manager',
+            ],
+            'reprise.justificatifs.supprimer' => ['manager', 'finance_manager', 'accountant'],
+            'reprise.pieces.creer' => [
+                'manager', 'finance_manager', 'accountant',
+                'reception_chief', 'restaurant_manager', 'restaurant_chief',
+                'shop_manager', 'housekeeping_leader', 'econome', 'purchasing_manager',
+            ],
+            'reprise.pieces.modifier' => [
+                'manager', 'finance_manager', 'accountant',
+                'reception_chief', 'restaurant_manager', 'restaurant_chief',
+                'shop_manager', 'housekeeping_leader', 'econome', 'purchasing_manager',
+            ],
+            'reprise.pieces.import' => [
+                'manager', 'finance_manager', 'accountant',
+                'reception_chief', 'restaurant_manager', 'restaurant_chief',
+                'shop_manager', 'housekeeping_leader', 'econome', 'purchasing_manager',
+            ],
+            'reprise.pieces.preview' => [
+                'manager', 'finance_manager', 'accountant',
+                'reception_chief', 'restaurant_manager', 'restaurant_chief',
+                'shop_manager', 'housekeeping_leader', 'econome', 'purchasing_manager',
+            ],
+            'reprise.pieces.valider' => [
+                'manager', 'finance_manager', 'accountant',
+                'reception_chief', 'restaurant_manager', 'restaurant_chief',
+                'shop_manager', 'housekeeping_leader', 'econome', 'purchasing_manager',
+            ],
+            'reprise.pieces.appliquer' => [
+                'manager', 'finance_manager', 'accountant',
+                'reception_chief', 'housekeeping_leader', 'econome', 'purchasing_manager',
+            ],
+            // Strict SoD : seules la comptabilité et la direction financière appliquent
+            // les pièces monétaires, régularisations de caisse et à-nouveaux de bascule.
+            'reprise.pieces.appliquer_financier' => ['finance_manager', 'accountant'],
+            'reprise.pieces.supprimer' => [
+                'manager', 'finance_manager', 'accountant',
+                'reception_chief', 'restaurant_manager', 'restaurant_chief',
+                'shop_manager', 'housekeeping_leader', 'econome', 'purchasing_manager',
+            ],
+            'reprise.mappings.voir' => [
+                'controller', 'manager', 'finance_manager', 'accountant',
+                'reception_chief', 'restaurant_manager', 'restaurant_chief',
+                'shop_manager', 'housekeeping_leader', 'econome', 'purchasing_manager',
+            ],
+            'reprise.mappings.creer' => [
+                'manager', 'finance_manager', 'accountant',
+                'reception_chief', 'restaurant_manager', 'restaurant_chief',
+                'shop_manager', 'housekeeping_leader', 'econome', 'purchasing_manager',
+            ],
+            'reprise.mappings.supprimer' => ['manager', 'finance_manager', 'accountant'],
+            'reprise.archive.voir' => [
+                'controller', 'manager', 'finance_manager', 'accountant',
+                'reception_chief', 'restaurant_manager', 'restaurant_chief',
+                'shop_manager', 'housekeeping_leader', 'econome', 'purchasing_manager',
+            ],
+            'reprise.archive.creer' => [
+                'manager', 'finance_manager', 'accountant',
+                'reception_chief', 'restaurant_manager', 'restaurant_chief',
+                'shop_manager', 'housekeeping_leader', 'econome', 'purchasing_manager',
+            ],
+            'reprise.archive.export' => ['controller', 'manager', 'finance_manager', 'accountant'],
 
             // ── Divers ──
             'test-popup.voir' => ['controller', 'manager'],

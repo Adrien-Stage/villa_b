@@ -267,6 +267,26 @@ class Navigation
             ];
         }
 
+        // 5 quater. REPRISE DES DONNÉES (Migration d'établissement & Période d'indisponibilité)
+        if ($user->isAdmin() || $droits->allows($user, 'reprise.dossiers.voir')
+            || $droits->allows($user, 'reprise.mappings.voir')
+            || $droits->allows($user, 'reprise.archive.voir')) {
+            $groups[] = [
+                'id'           => 'reprise',
+                'title'        => 'Reprise données',
+                'subtitle'     => 'Migration & pannes',
+                'icon'         => 'archive-restore',
+                'color'        => 'amber',
+                'bg_gradient'  => 'from-amber-500 to-orange-600',
+                'text_color'   => 'text-amber-700',
+                'bg_soft'      => 'bg-amber-50',
+                'border_color' => 'border-amber-100',
+                'url'          => self::premiereRoutePermise($user, [
+                    'reprise.dossiers.index', 'reprise.mappings.index', 'reprise.archive.index',
+                ]) ?? route('reprise.dossiers.index'),
+            ];
+        }
+
         // 6. BOUTIQUE
         $peutVoirShop = TenantModules::has('shop') && (
             $user->isAdmin() || $user->exerce(['shop_manager', 'shop_cashier', 'manager',
@@ -580,6 +600,10 @@ class Navigation
             return false;
         }
 
+        if ($linkRoute === 'reprise.dossiers.index' && $current === 'reprise.dossiers.create') {
+            return false;
+        }
+
         if ($current === $linkRoute) {
             return true;
         }
@@ -729,6 +753,10 @@ class Navigation
             return self::groupInfo('rh');
         }
 
+        if (str_starts_with($routeName, 'reprise.')) {
+            return self::groupInfo('reprise');
+        }
+
         if (str_starts_with($routeName, 'shop.')) {
             return self::groupInfo('shop');
         }
@@ -833,6 +861,11 @@ class Navigation
                 'id'       => 'rh',
                 'title'    => 'Ressources Humaines',
                 'icon'     => 'id-card',
+            ],
+            'reprise' => [
+                'id'       => 'reprise',
+                'title'    => 'Reprise des données',
+                'icon'     => 'archive-restore',
             ],
             'shop' => [
                 'id'       => 'shop',

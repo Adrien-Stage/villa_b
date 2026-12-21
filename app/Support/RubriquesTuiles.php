@@ -29,6 +29,7 @@ final class RubriquesTuiles
             'achats' => $this->achats(),
             'technique' => $this->technique(),
             'rh' => $this->rh(),
+            'reprise' => $this->reprise(),
             'accounting' => $this->comptabilite(),
             'pilotage' => $this->droits->allows($this->utilisateur, 'pilotage.voir') ? [
                 ['pilotage.index', 'Indicateurs de gestion', 'gauge'],
@@ -293,6 +294,16 @@ final class RubriquesTuiles
             ['rh.dossiers.index', 'Dossiers salariés', 'users'],
             ['rh.dossiers.create', 'Nouveau dossier', 'user-plus'],
             ['rh.mon_dossier.show', 'Mes infos RH', 'id-card'],
+        ];
+    }
+
+    private function reprise(): array
+    {
+        return [
+            ['reprise.dossiers.index', 'Dossiers', 'archive-restore'],
+            ['reprise.dossiers.create', 'Nouveau dossier', 'folder-plus'],
+            ['reprise.mappings.index', 'Correspondances', 'arrow-left-right'],
+            ['reprise.archive.index', 'Archive', 'archive'],
         ];
     }
 }
