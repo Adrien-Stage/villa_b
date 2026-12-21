@@ -51,15 +51,24 @@ class DemoBridgeController extends Controller
         FixedAssetRegister $assetRegister,
         BankReconciliation $bankReconciliation,
     ): JsonResponse {
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(300);
+        }
+
         $data = $request->validate([
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+            'phase' => ['nullable', 'in:all,invoices,ledger,extras'],
+            'invoice_limit' => ['nullable', 'integer', 'min:1', 'max:2000'],
             'backfill_invoices' => ['boolean'],
             'post_ledger' => ['boolean'],
             'close_night_audits' => ['boolean'],
             'evaluate_alerts' => ['boolean'],
             'seed_bank_and_assets' => ['boolean'],
         ]);
+
+        $phase = (string) ($data['phase'] ?? 'all');
+        $invoiceLimit = isset($data['invoice_limit']) ? (int) $data['invoice_limit'] : null;
 
         $start = CarbonImmutable::parse($data['start_date'])->startOfDay();
         $today = CarbonImmutable::today();
@@ -82,11 +91,13 @@ class DemoBridgeController extends Controller
         $invoiceCountBefore = Invoice::query()->max('id') ?? 0;
         $entryMaxBefore = Schema::hasTable('journal_entries') ? (int) (JournalEntry::query()->max('id') ?? 0) : 0;
         $auditMaxBefore = Schema::hasTable('night_audits') ? (int) (NightAudit::query()->max('id') ?? 0) : 0;
+        $remainingInvoices = 0;
 
-        if ($request->boolean('backfill_invoices', true)) {
-            $backfilled = $this->backfillDemoInvoices($taxation, $today);
+        if (in_array($phase, ['all', 'invoices'], true) && $request->boolean('backfill_invoices', true)) {
+            $backfilled = $this->backfillDemoInvoices($taxation, $today, $invoiceLimit);
             $created['invoices'] = $backfilled['invoices'];
             $created['invoice_items'] = $backfilled['invoice_items'];
+            $remainingInvoices = $backfilled['remaining'];
         }
 
         $ledgerRequested = $request->has('post_ledger')
@@ -98,7 +109,7 @@ class DemoBridgeController extends Controller
             && Journal::query()->exists()
             && Account::query()->exists();
 
-        if ($ledgerAllowed) {
+        if ($ledgerAllowed && in_array($phase, ['all', 'ledger'], true)) {
             $this->postChronologicalLedger(
                 $start,
                 $end,
@@ -108,12 +119,6 @@ class DemoBridgeController extends Controller
                 $nightAudit
             );
 
-            if ($request->boolean('seed_bank_and_assets', true)) {
-                $extras = $this->seedFixedAssetsAndBankStatement($start, $end, $ledger, $assetRegister, $bankReconciliation);
-                $created['fixed_assets'] = $extras['fixed_assets'];
-                $created['bank_statements'] = $extras['bank_statements'];
-            }
-
             $created['journal_entries'] = JournalEntry::query()
                 ->where('id', '>', $entryMaxBefore)
                 ->orderBy('id')
@@ -121,12 +126,15 @@ class DemoBridgeController extends Controller
                 ->map(fn ($id) => (int) $id)
                 ->all();
 
-            $created['journal_entry_lines'] = JournalEntryLine::query()
-                ->whereIn('journal_entry_id', $created['journal_entries'])
-                ->orderBy('id')
-                ->pluck('id')
-                ->map(fn ($id) => (int) $id)
-                ->all();
+            foreach (array_chunk($created['journal_entries'], 1000) as $chunkIds) {
+                $lineIds = JournalEntryLine::query()
+                    ->whereIn('journal_entry_id', $chunkIds)
+                    ->orderBy('id')
+                    ->pluck('id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+                array_push($created['journal_entry_lines'], ...$lineIds);
+            }
 
             $created['night_audits'] = NightAudit::query()
                 ->where('id', '>', $auditMaxBefore)
@@ -136,7 +144,31 @@ class DemoBridgeController extends Controller
                 ->all();
         }
 
-        if ($request->boolean('evaluate_alerts', true) && Schema::hasTable('management_alerts')) {
+        if ($ledgerAllowed && in_array($phase, ['all', 'extras'], true) && $request->boolean('seed_bank_and_assets', true)) {
+            $extras = $this->seedFixedAssetsAndBankStatement($start, $end, $ledger, $assetRegister, $bankReconciliation);
+            $created['fixed_assets'] = $extras['fixed_assets'];
+            $created['bank_statements'] = $extras['bank_statements'];
+
+            $extraEntries = JournalEntry::query()
+                ->where('id', '>', $entryMaxBefore)
+                ->whereNotIn('id', $created['journal_entries'])
+                ->orderBy('id')
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+            if ($extraEntries !== []) {
+                array_push($created['journal_entries'], ...$extraEntries);
+                $extraLineIds = JournalEntryLine::query()
+                    ->whereIn('journal_entry_id', $extraEntries)
+                    ->orderBy('id')
+                    ->pluck('id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+                array_push($created['journal_entry_lines'], ...$extraLineIds);
+            }
+        }
+
+        if (in_array($phase, ['all', 'extras'], true) && $request->boolean('evaluate_alerts', true) && Schema::hasTable('management_alerts')) {
             $alertMaxBefore = (int) (ManagementAlert::query()->max('id') ?? 0);
             try {
                 app(AlertesDeGestion::class)->constater($today);
@@ -156,6 +188,7 @@ class DemoBridgeController extends Controller
             'created' => $created,
             'stats' => [
                 'invoices' => count($created['invoices']),
+                'remaining_invoices' => $remainingInvoices,
                 'journal_entries' => count($created['journal_entries']),
                 'night_audits' => count($created['night_audits']),
                 'fixed_assets' => count($created['fixed_assets']),
@@ -189,6 +222,10 @@ class DemoBridgeController extends Controller
 
     public function purge(Request $request): JsonResponse
     {
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(300);
+        }
+
         $data = $request->validate([
             'journal_entry_ids' => ['array'],
             'journal_entry_ids.*' => ['integer'],
@@ -276,20 +313,26 @@ class DemoBridgeController extends Controller
     /**
      * Crée les factures officielles manquantes pour les séjours de démonstration terminés.
      *
-     * @return array{invoices: list<int>, invoice_items: list<int>}
+     * @return array{invoices: list<int>, invoice_items: list<int>, remaining: int}
      */
-    private function backfillDemoInvoices(TaxationService $taxation, CarbonImmutable $today): array
+    private function backfillDemoInvoices(TaxationService $taxation, CarbonImmutable $today, ?int $limit = null): array
     {
         $createdInvoices = [];
         $createdItems = [];
 
-        $bookings = Booking::query()
+        $query = Booking::query()
             ->where('booking_number', 'like', 'DEMO-%')
             ->whereIn('status', [BookingStatus::COMPLETED->value, BookingStatus::CHECKED_OUT->value])
             ->whereDoesntHave('invoice')
             ->with('folioItems')
             ->orderBy('check_out')
-            ->get();
+            ->orderBy('id');
+
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        $bookings = $query->get();
 
         $nextSequencesByYear = [];
 
@@ -399,7 +442,15 @@ class DemoBridgeController extends Controller
             }
         }
 
-        return ['invoices' => $createdInvoices, 'invoice_items' => $createdItems];
+        $remaining = $limit !== null
+            ? Booking::query()
+                ->where('booking_number', 'like', 'DEMO-%')
+                ->whereIn('status', [BookingStatus::COMPLETED->value, BookingStatus::CHECKED_OUT->value])
+                ->whereDoesntHave('invoice')
+                ->count()
+            : 0;
+
+        return ['invoices' => $createdInvoices, 'invoice_items' => $createdItems, 'remaining' => $remaining];
     }
 
     private function postChronologicalLedger(
@@ -633,10 +684,21 @@ class DemoBridgeController extends Controller
             DB::statement('ALTER TABLE journal_entry_lines DISABLE TRIGGER ledger_line_guard');
             DB::statement('ALTER TABLE journal_entries DISABLE TRIGGER ledger_entry_guard');
             try {
-                // Rompt d'abord les liens internes reversed_by_id / reverses_id dans le lot démo.
-                DB::table('journal_entries')->whereIn('id', $entryIds)->update(['reversed_by_id' => null, 'reverses_id' => null]);
-                $linesDeleted = DB::table('journal_entry_lines')->whereIn('journal_entry_id', $entryIds)->delete();
-                $entriesDeleted = DB::table('journal_entries')->whereIn('id', $entryIds)->delete();
+                foreach (array_chunk($entryIds, 2000) as $chunkIds) {
+                    if (Schema::hasTable('ledger_stock_movements')) {
+                        DB::table('ledger_stock_movements')->whereIn('journal_entry_id', $chunkIds)->delete();
+                    }
+                    if (Schema::hasTable('ledger_reconciliation_events')) {
+                        $lineIds = DB::table('journal_entry_lines')->whereIn('journal_entry_id', $chunkIds)->pluck('id')->all();
+                        if ($lineIds !== []) {
+                            DB::table('ledger_reconciliation_events')->whereIn('line_id', $lineIds)->delete();
+                        }
+                    }
+                    // Rompt d'abord les liens internes reversed_by_id / reverses_id dans le lot démo.
+                    DB::table('journal_entries')->whereIn('id', $chunkIds)->update(['reversed_by_id' => null, 'reverses_id' => null]);
+                    $linesDeleted += DB::table('journal_entry_lines')->whereIn('journal_entry_id', $chunkIds)->delete();
+                    $entriesDeleted += DB::table('journal_entries')->whereIn('id', $chunkIds)->delete();
+                }
             } finally {
                 DB::statement('ALTER TABLE journal_entries ENABLE TRIGGER ledger_entry_guard');
                 DB::statement('ALTER TABLE journal_entry_lines ENABLE TRIGGER ledger_line_guard');
@@ -648,9 +710,20 @@ class DemoBridgeController extends Controller
             );
             DB::unprepared('DROP TRIGGER IF EXISTS ledger_line_delete_guard; DROP TRIGGER IF EXISTS ledger_entry_delete_guard; DROP TRIGGER IF EXISTS ledger_entry_update_guard;');
             try {
-                DB::table('journal_entries')->whereIn('id', $entryIds)->update(['reversed_by_id' => null, 'reverses_id' => null]);
-                $linesDeleted = DB::table('journal_entry_lines')->whereIn('journal_entry_id', $entryIds)->delete();
-                $entriesDeleted = DB::table('journal_entries')->whereIn('id', $entryIds)->delete();
+                foreach (array_chunk($entryIds, 500) as $chunkIds) {
+                    if (Schema::hasTable('ledger_stock_movements')) {
+                        DB::table('ledger_stock_movements')->whereIn('journal_entry_id', $chunkIds)->delete();
+                    }
+                    if (Schema::hasTable('ledger_reconciliation_events')) {
+                        $lineIds = DB::table('journal_entry_lines')->whereIn('journal_entry_id', $chunkIds)->pluck('id')->all();
+                        if ($lineIds !== []) {
+                            DB::table('ledger_reconciliation_events')->whereIn('line_id', $lineIds)->delete();
+                        }
+                    }
+                    DB::table('journal_entries')->whereIn('id', $chunkIds)->update(['reversed_by_id' => null, 'reverses_id' => null]);
+                    $linesDeleted += DB::table('journal_entry_lines')->whereIn('journal_entry_id', $chunkIds)->delete();
+                    $entriesDeleted += DB::table('journal_entries')->whereIn('id', $chunkIds)->delete();
+                }
             } finally {
                 foreach ($triggers as $trg) {
                     if (in_array($trg->name, ['ledger_line_delete_guard', 'ledger_entry_delete_guard', 'ledger_entry_update_guard'], true) && $trg->sql) {
