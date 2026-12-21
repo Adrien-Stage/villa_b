@@ -224,3 +224,86 @@ test('finalize respecte post_ledger a false lorsque le module comptabilite est d
         ->and($res->json('created.night_audits'))->toBeEmpty()
         ->and(JournalEntry::count())->toBe(0);
 });
+
+test('finalize supporte le decoupage par phases invoices ledger et extras sans doublons', function () {
+    $user = User::factory()->create();
+    $customer = Customer::create([
+        'first_name' => 'Claire',
+        'last_name' => 'Nkomo',
+        'phone' => '+237692223344',
+    ]);
+    $roomType = RoomType::create([
+        'name' => 'Standard',
+        'code' => 'STD',
+        'base_price' => 2_500_000,
+        'base_capacity' => 2,
+        'max_capacity' => 2,
+    ]);
+    $room = Room::create([
+        'room_type_id' => $roomType->id,
+        'number' => '102',
+        'floor' => 1,
+        'status' => RoomStatus::AVAILABLE->value,
+    ]);
+
+    $d1 = now()->subDays(3)->toDateString();
+    $d2 = now()->subDays(2)->toDateString();
+    createCompletedDemoBooking($customer, $room, $user, $d1);
+    createCompletedDemoBooking($customer, $room, $user, $d2);
+
+    // Phase 1a : 1ère facture limitée par invoice_limit = 1
+    $inv1 = $this->withToken('demo-secret-token')
+        ->postJson('/api/demo/finalize', [
+            'phase' => 'invoices',
+            'invoice_limit' => 1,
+            'start_date' => $d1,
+            'end_date' => now()->toDateString(),
+            'backfill_invoices' => true,
+            'post_ledger' => false,
+        ])
+        ->assertOk();
+    expect($inv1->json('stats.invoices'))->toBe(1)
+        ->and($inv1->json('stats.remaining_invoices'))->toBe(1);
+
+    // Phase 1b : 2e facture
+    $inv2 = $this->withToken('demo-secret-token')
+        ->postJson('/api/demo/finalize', [
+            'phase' => 'invoices',
+            'invoice_limit' => 1,
+            'start_date' => $d1,
+            'end_date' => now()->toDateString(),
+            'backfill_invoices' => true,
+            'post_ledger' => false,
+        ])
+        ->assertOk();
+    expect($inv2->json('stats.invoices'))->toBe(1)
+        ->and($inv2->json('stats.remaining_invoices'))->toBe(0);
+
+    // Phase 2 : tranche comptable + clôture
+    $led = $this->withToken('demo-secret-token')
+        ->postJson('/api/demo/finalize', [
+            'phase' => 'ledger',
+            'start_date' => $d1,
+            'end_date' => now()->toDateString(),
+            'backfill_invoices' => false,
+            'post_ledger' => true,
+            'close_night_audits' => true,
+        ])
+        ->assertOk();
+    expect($led->json('created.journal_entries'))->not->toBeEmpty()
+        ->and($led->json('created.night_audits'))->not->toBeEmpty();
+
+    // Phase 3 : extras (immobilisation + relevé bancaire)
+    $ext = $this->withToken('demo-secret-token')
+        ->postJson('/api/demo/finalize', [
+            'phase' => 'extras',
+            'start_date' => $d1,
+            'end_date' => now()->toDateString(),
+            'post_ledger' => true,
+            'seed_bank_and_assets' => true,
+            'evaluate_alerts' => false,
+        ])
+        ->assertOk();
+    expect($ext->json('created.fixed_assets'))->toHaveCount(1)
+        ->and($ext->json('created.bank_statements'))->toHaveCount(1);
+});
