@@ -22,6 +22,8 @@ test('la page d’accueil après connexion affiche le lanceur d’applications a
 
     $response->assertOk()
         ->assertSee('Espace de Travail')
+        ->assertDontSee('En service maintenant')
+        ->assertDontSee('Votre quart')
         ->assertSee('Hôtel')
         ->assertSee('Restaurant')
         ->assertSee('Économat')
