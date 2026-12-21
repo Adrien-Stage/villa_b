@@ -5,11 +5,6 @@
 @section('content')
 <div class="max-w-6xl mx-auto w-full py-2 sm:py-6">
 
-    {{-- Bandeau des Quarts en cours --}}
-    <div class="mb-6">
-        @include('planning.partials.en-service')
-    </div>
-
     {{-- Pour l'économe : alertes de stock & indicateurs clés --}}
     @if(auth()->user()->exerce(['storekeeper']) && isset($cards) && !empty($cards))
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">

@@ -206,12 +206,12 @@ test('qui est en service maintenant, nuit comprise, et chacun voit ses quarts', 
     $enService = app(PlanningService::class)->enService([$this->reception->id]);
     expect($enService->pluck('user.name')->all())->toBe(['Jean Veilleur']);
 
-    $this->get(route('dashboard'))->assertOk()->assertSee('En service maintenant')->assertSee('Jean Veilleur');
+    $this->get(route('dashboard.overview'))->assertOk()->assertSee('En service maintenant')->assertSee('Jean Veilleur');
 
     // L'employé voit ses quarts, pas la grille de son service.
     $this->actingAs($jean)->get(route('planning.index'))->assertOk()
         ->assertSee('Mes quarts')
         ->assertSee('Mardi 6 octobre')
         ->assertDontSee('Envoyer le planning');
-    $this->get(route('dashboard'))->assertOk()->assertSee('En service — Nuit');
+    $this->get(route('dashboard.overview'))->assertOk()->assertSee('En service — Nuit');
 });
