@@ -12,6 +12,7 @@ use App\Models\RestaurantBuffetService;
 use App\Models\RestaurantMenuItem;
 use App\Services\CashRegisterCircuit;
 use App\Services\CheckOutService;
+use App\Services\PosInvoiceNumberService;
 use App\Services\RestaurantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,7 +35,7 @@ use Illuminate\View\View;
  */
 class RestaurantBuffetController extends Controller
 {
-    private const PAYMENT_METHODS = ['cash', 'mobile_money', 'card', 'room_charge', 'other'];
+    private const PAYMENT_METHODS = ['cash', 'mtn_momo', 'orange_money', 'card', 'room_charge', 'other'];
 
     public function __construct(
         private readonly RestaurantContext $contexte,
@@ -207,6 +208,7 @@ class RestaurantBuffetController extends Controller
             }
 
             RestaurantBuffetEntry::create([
+                'invoice_number' => app(PosInvoiceNumberService::class)->forRestaurant($buffet->pointOfSale),
                 'restaurant_buffet_service_id' => $buffet->id,
                 'point_of_sale_id' => $buffet->point_of_sale_id,
                 'adults' => $adultes,

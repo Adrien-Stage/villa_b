@@ -525,7 +525,8 @@
                                 🛏️ Débiter sur la chambre (Folio séjour)
                             </option>
                             <option value="card">💳 Carte bancaire</option>
-                            <option value="mobile_money">📱 Mobile Money (Orange / MTN)</option>
+                            <option value="mtn_momo">📱 MTN Money</option>
+                            <option value="orange_money">📱 Orange Money</option>
                             <option value="bank_transfer">🏦 Virement bancaire</option>
                             <option value="other">Autre moyen de paiement</option>
                         </select>

@@ -1,4 +1,5 @@
 <?php
+
 // app/Models/Payment.php
 
 namespace App\Models;
@@ -9,12 +10,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Payment : Encaissement sur une réservation
- * 
+ *
  * CDC Section 4.8 : Modes de paiement
  * - Stripe (carte internationale)
  * - Orange Money / MTN MoMo (sandbox MVP)
  * - Espèces
- * 
+ *
  * ARCHITECTURE :
  * - Un paiement = un flux d'argent (entrant ou remboursement)
  * - Référence externe pour traçabilité bancaire/operateur
@@ -24,16 +25,25 @@ class Payment extends Model
     use HasFactory;
 
     public const METHOD_PARTNER_WALLET = 'partner_wallet';
+
     public const PURPOSE_PARTNER_DEPOSIT = 'partner_deposit';
 
     public const ORIGIN_ACOMPTE_RESERVATION = 'acompte_reservation';
+
     public const ORIGIN_CHECK_IN = 'check_in';
+
     public const ORIGIN_SEJOUR_NUITEES = 'sejour_nuitees';
+
     public const ORIGIN_CHECK_OUT = 'check_out';
+
     public const ORIGIN_FACTURE_COMPLEMENTAIRE = 'facture_complementaire';
+
     public const ORIGIN_GROUPE = 'groupe';
+
     public const ORIGIN_POS_RECEPTION = 'pos_reception';
+
     public const ORIGIN_REMBOURSEMENT_ANNULATION = 'remboursement_annulation';
+
     public const ORIGIN_DEPOT_PARTENAIRE = 'depot_partenaire';
 
     public const ORIGINS = [
@@ -50,6 +60,7 @@ class Payment extends Model
 
     protected $fillable = [
         'booking_id',
+        'point_of_sale_id',
         'partner_organization_id',
         'wallet_entry_id',
         'purpose',
@@ -57,29 +68,29 @@ class Payment extends Model
         'invoice_id',           // Facture soldée, quand l'encaissement en vise une (facture complémentaire)
         'customer_id',          // Pour les paiements hors réservation (ex: client walk-in restaurant)
         'cash_register_session_id',
-        
+
         // Montant
         'amount',               // En centimes FCFA (positif = encaissement, négatif = remboursement)
         'currency',             // 'XAF' par défaut
-        
+
         // Méthode
         'method',               // 'stripe', 'orange_money', 'mtn_momo', 'cash', 'bank_transfer', 'check'
         'status',               // 'pending', 'completed', 'failed', 'refunded', 'disputed'
-        
+
         // Références externes
         'reference',            // Notre numéro interne (PAY-2025-0001)
         'external_reference',   // ID chez Stripe, OM, MTN...
         'external_receipt_url', // Justificatif PDF chez l'opérateur
-        
+
         // Métadonnées
         'paid_at',
         'refunded_at',
         'refund_reason',
-        
+
         // Traçabilité
         'processed_by',         // User qui a enregistré (null si automatique Stripe)
         'notes',
-        
+
         // Données brutes de l'opérateur (pour debug)
         'gateway_response',     // JSON complet de la réponse API
     ];
@@ -142,12 +153,12 @@ class Payment extends Model
     {
         $methods = [
             self::METHOD_PARTNER_WALLET => 'Compte dépôt partenaire',
-            'orange_money'   => 'Orange Money',
-            'mtn_momo'       => 'MTN MoMo',
-            'cash'           => 'Espèces',
-            'stripe'         => 'Carte bancaire (Stripe)',
-            'bank_transfer'  => 'Virement bancaire',
-            'check'          => 'Chèque',
+            'orange_money' => 'Orange Money',
+            'mtn_momo' => 'MTN MoMo',
+            'cash' => 'Espèces',
+            'stripe' => 'Carte bancaire (Stripe)',
+            'bank_transfer' => 'Virement bancaire',
+            'check' => 'Chèque',
         ];
 
         return $methods[$this->method] ?? ucfirst(str_replace('_', ' ', $this->method ?? 'inconnu'));
@@ -216,6 +227,7 @@ class Payment extends Model
     public function formattedAmount(): string
     {
         $sign = $this->amount < 0 ? '-' : '';
-        return $sign . number_format(abs($this->amount) / 100, 0, ',', ' ') . ' FCFA';
+
+        return $sign.number_format(abs($this->amount) / 100, 0, ',', ' ').' FCFA';
     }
 }

@@ -2,6 +2,7 @@
 
 use App\Enums\BookingStatus;
 use App\Enums\RoomStatus;
+use App\Models\Account;
 use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\CashRegisterSession;
@@ -9,6 +10,7 @@ use App\Models\FiscalPeriod;
 use App\Models\FiscalYear;
 use App\Models\HousekeepingAssignment;
 use App\Models\HousekeepingLog;
+use App\Models\Intervention;
 use App\Models\JournalEntry;
 use App\Models\NightAudit;
 use App\Models\Payment;
@@ -17,6 +19,7 @@ use App\Models\PurchaseOrder;
 use App\Models\RecoveryArchive;
 use App\Models\RecoveryCase;
 use App\Models\RecoveryItem;
+use App\Models\RecoveryMapping;
 use App\Models\RestaurantCustomerOrder;
 use App\Models\Role;
 use App\Models\Room;
@@ -28,6 +31,7 @@ use App\Models\StockItem;
 use App\Models\Supplier;
 use App\Models\SupplierInvoice;
 use App\Models\User;
+use App\Services\PermissionResolver;
 use App\Services\Reprise\RepriseApplicationService;
 use App\Services\Reprise\RepriseCaseService;
 use App\Services\Reprise\RepriseImportService;
@@ -509,4 +513,78 @@ test('archive P2 : classement avec scan privé et recherche, sans aucun impact s
     $dl = $this->actingAs($manager)->get(route('reprise.archive.attachment', $archive));
     $dl->assertOk();
     expect($dl->headers->get('Cache-Control'))->toContain('no-store');
+});
+
+test('correspondances : affichage OK avec plan comptable et intervention reprise administrateur', function () {
+    Account::firstOrCreate(
+        ['code' => '521000'],
+        [
+            'label' => 'Banque locale',
+            'account_class' => 5,
+            'is_collective' => false,
+            'is_postable' => true,
+            'is_active' => true,
+        ]
+    );
+
+    $admin = utilisateurAvecRole('admin', 'Admin IT');
+
+    // Sans intervention : consultation OK avec bandeau explicatif, écriture refusée
+    $this->actingAs($admin)
+        ->get(route('reprise.dossiers.index'))
+        ->assertOk()
+        ->assertSee('Mode consultation (Administrateur)')
+        ->assertDontSee('Ouvrir un dossier');
+
+    $this->actingAs($admin)
+        ->get(route('reprise.mappings.index'))
+        ->assertOk()
+        ->assertSee('Correspondances')
+        ->assertSee('Mode consultation (Administrateur)');
+
+    $this->actingAs($admin)
+        ->postJson(route('reprise.dossiers.store'), [
+            'title' => 'Refus sans intervention',
+            'type' => RecoveryCase::TYPE_MIGRATION,
+        ])
+        ->assertForbidden();
+
+    // Avec intervention déclarée « Reprise des données » : création et correspondances autorisées,
+    // mais l'application financière reste strictement réservée à la comptabilité / finance.
+    Intervention::create([
+        'user_id' => $admin->id,
+        'motif' => 'Bascule initiale établissement',
+        'perimetres' => ['reprise'],
+        'debut' => now(),
+        'fin_prevue' => now()->addHour(),
+    ]);
+    $this->app->forgetInstance(PermissionResolver::class);
+
+    $this->actingAs($admin)
+        ->get(route('reprise.dossiers.index'))
+        ->assertOk()
+        ->assertSee('Ouvrir un dossier');
+
+    $this->actingAs($admin)
+        ->post(route('reprise.dossiers.store'), [
+            'title' => 'Migration Euresto',
+            'type' => RecoveryCase::TYPE_MIGRATION,
+            'source_system' => 'euresto',
+        ])
+        ->assertRedirect();
+
+    $dossier = RecoveryCase::where('title', 'Migration Euresto')->firstOrFail();
+
+    $this->actingAs($admin)
+        ->post(route('reprise.mappings.store'), [
+            'source_origin' => 'euresto',
+            'mapping_type' => 'account',
+            'external_key' => '521',
+            'internal_id' => '521000',
+            'internal_label' => 'Banque locale',
+        ])
+        ->assertRedirect();
+
+    expect(RecoveryMapping::where('external_key', '521')->exists())->toBeTrue()
+        ->and(app(PermissionResolver::class)->allows($admin->fresh(), 'reprise.pieces.appliquer_financier'))->toBeFalse();
 });

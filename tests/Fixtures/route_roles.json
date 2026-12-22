@@ -1609,19 +1609,25 @@
  "editions.factures.attachment": [
   "accountant",
   "admin",
+  "controller",
   "finance_manager",
+  "manager",
   "support"
  ],
  "editions.factures.index": [
   "accountant",
   "admin",
+  "controller",
   "finance_manager",
+  "manager",
   "support"
  ],
  "editions.factures.show": [
   "accountant",
   "admin",
+  "controller",
   "finance_manager",
+  "manager",
   "support"
  ],
  "editions.export": [

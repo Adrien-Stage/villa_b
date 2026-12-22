@@ -5,11 +5,17 @@
 @php
     $amount = fn ($value) => number_format((int) $value / 100, 0, ',', ' ');
     $isClient = $type === 'clients';
-    $number = $isClient ? $invoice->invoice_number : $invoice->number;
+    $isPosDoc = $isClient && isset($posDocument) && $posDocument !== null;
+    $number = $isPosDoc
+        ? $posDocument['number']
+        : ($isClient ? $invoice->invoice_number : $invoice->number);
+    $docDate = $isPosDoc ? $posDocument['date'] : $invoice->invoice_date;
     $title = $isClient ? 'Facture client' : 'Facture fournisseur';
-    $service = $isClient
-        ? ($invoice->isComplementaire() ? 'Mini-bar' : 'Hébergement')
-        : ($invoice->purchaseOrder?->purchaseRequest?->departmentLabel() ?? 'Service non renseigné');
+    $service = $isPosDoc
+        ? ($posDocument['pos_label'].' · '.$posDocument['service_label'])
+        : ($isClient
+            ? ($invoice->isComplementaire() ? 'Mini-bar' : 'Hébergement')
+            : ($invoice->purchaseOrder?->purchaseRequest?->departmentLabel() ?? 'Service non renseigné'));
     $categoryLabels = [
         'room' => 'Hébergement',
         'restaurant' => 'Restaurant',
@@ -40,14 +46,137 @@
             </a>
             <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary/45">{{ $title }}</p>
             <h1 class="mt-1 break-words font-heading text-2xl font-semibold text-primary sm:text-3xl">{{ $number }}</h1>
-            <p class="mt-1 text-sm text-primary/60">{{ $service }} · {{ $invoice->invoice_date?->format('d/m/Y') ?? 'Date non renseignée' }}</p>
+            <p class="mt-1 text-sm text-primary/60">{{ $service }} · {{ $docDate?->format('d/m/Y') ?? 'Date non renseignée' }}</p>
         </div>
         <span class="inline-flex min-h-8 w-fit items-center rounded-full bg-accent/25 px-3 text-xs font-semibold text-primary">
             {{ $status }}
         </span>
     </header>
 
-    @if($isClient)
+    @if($isPosDoc)
+        <div class="grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(18rem,0.9fr)]">
+            <div class="space-y-5">
+                <section class="rounded-2xl border border-secondary/20 bg-white p-4 shadow-sm sm:p-5">
+                    <h2 class="text-sm font-semibold text-primary">En-tête et origine</h2>
+                    <dl class="mt-4 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+                        <div>
+                            <dt class="text-xs font-medium text-primary/50">Client</dt>
+                            <dd class="mt-1 text-sm font-medium text-primary">{{ $posDocument['customer_name'] }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs font-medium text-primary/50">Point de vente / Service</dt>
+                            <dd class="mt-1 text-sm text-primary">{{ $posDocument['pos_label'] }} · {{ $posDocument['service_label'] }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs font-medium text-primary/50">Document d’origine</dt>
+                            <dd class="mt-1 text-sm text-primary">{{ $posDocument['origin_label'] }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs font-medium text-primary/50">Auteur</dt>
+                            <dd class="mt-1 text-sm text-primary">{{ $posDocument['author'] }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs font-medium text-primary/50">Date</dt>
+                            <dd class="mt-1 text-sm text-primary">{{ $posDocument['date']?->format('d/m/Y H:i') ?? '—' }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs font-medium text-primary/50">Créée le</dt>
+                            <dd class="mt-1 text-sm text-primary">{{ $posDocument['created_at']?->format('d/m/Y H:i') ?? '—' }}</dd>
+                        </div>
+                    </dl>
+                    @if(!empty($posDocument['notes']))
+                        <p class="mt-4 rounded-lg bg-accent/15 px-3 py-2 text-xs text-primary/70">{{ $posDocument['notes'] }}</p>
+                    @endif
+                </section>
+
+                <section class="overflow-hidden rounded-2xl border border-secondary/20 bg-white shadow-sm">
+                    <div class="border-b border-secondary/15 px-4 py-4 sm:px-5">
+                        <h2 class="text-sm font-semibold text-primary">Lignes de facture</h2>
+                    </div>
+                    @if(empty($posDocument['lines']))
+                        <p class="px-5 py-6 text-sm text-primary/60">Aucune ligne détaillée enregistrée.</p>
+                    @else
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full text-sm">
+                                <thead class="bg-accent/15 text-left text-xs font-semibold uppercase tracking-wide text-primary/50">
+                                    <tr>
+                                        <th class="px-5 py-3">Désignation</th>
+                                        <th class="px-4 py-3 text-right">Quantité</th>
+                                        <th class="px-4 py-3 text-right">Prix unitaire</th>
+                                        <th class="px-5 py-3 text-right">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-secondary/10">
+                                    @foreach($posDocument['lines'] as $line)
+                                        <tr>
+                                            <td class="px-5 py-3">
+                                                <p class="font-medium text-primary">{{ $line['description'] }}</p>
+                                                <p class="mt-0.5 text-xs text-primary/50">{{ $line['category'] }}</p>
+                                            </td>
+                                            <td class="whitespace-nowrap px-4 py-3 text-right tabular-nums text-primary/75">{{ $line['quantity'] }}</td>
+                                            <td class="whitespace-nowrap px-4 py-3 text-right font-mono tabular-nums text-primary/75">{{ $amount($line['unit_price']) }}</td>
+                                            <td class="whitespace-nowrap px-5 py-3 text-right font-mono font-medium tabular-nums text-primary">{{ $amount($line['total_price']) }}</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                </section>
+
+                <section class="rounded-2xl border border-secondary/20 bg-white p-4 shadow-sm sm:p-5">
+                    <h2 class="text-sm font-semibold text-primary">Encaissements rattachés</h2>
+                    @if(empty($posDocument['payments']))
+                        <p class="mt-4 rounded-lg bg-accent/15 px-3 py-3 text-sm text-primary/60">Aucun encaissement enregistré.</p>
+                    @else
+                        <ul class="mt-4 divide-y divide-secondary/10">
+                            @foreach($posDocument['payments'] as $pmt)
+                                <li class="flex flex-wrap items-center justify-between gap-2 py-3">
+                                    <div>
+                                        <p class="text-sm font-medium text-primary">{{ $pmt['method'] }}</p>
+                                        <p class="mt-0.5 text-xs text-primary/55">
+                                            {{ $pmt['date']?->format('d/m/Y H:i') ?? '—' }}
+                                            @if(!empty($pmt['reference'])) · Réf. {{ $pmt['reference'] }} @endif
+                                            @if(!empty($pmt['actor'])) · {{ $pmt['actor'] }} @endif
+                                        </p>
+                                    </div>
+                                    <span class="font-mono text-sm font-semibold tabular-nums text-primary">{{ $amount($pmt['amount']) }} FCFA</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </section>
+            </div>
+
+            <aside class="space-y-5">
+                <section class="rounded-2xl border border-secondary/20 bg-white p-4 shadow-sm sm:p-5">
+                    <h2 class="text-sm font-semibold text-primary">Totaux</h2>
+                    <dl class="mt-4 space-y-3 text-sm">
+                        <div class="flex justify-between gap-3">
+                            <dt class="text-primary/60">Sous-total HT</dt>
+                            <dd class="whitespace-nowrap font-mono tabular-nums text-primary">{{ $amount($posDocument['subtotal']) }} FCFA</dd>
+                        </div>
+                        <div class="flex justify-between gap-3">
+                            <dt class="text-primary/60">Taxes</dt>
+                            <dd class="whitespace-nowrap font-mono tabular-nums text-primary">{{ $amount($posDocument['tax_amount']) }} FCFA</dd>
+                        </div>
+                        <div class="flex justify-between gap-3 border-t border-secondary/15 pt-3 font-semibold">
+                            <dt class="text-primary">Total TTC</dt>
+                            <dd class="whitespace-nowrap font-mono tabular-nums text-primary">{{ $amount($posDocument['total_amount']) }} FCFA</dd>
+                        </div>
+                        <div class="flex justify-between gap-3">
+                            <dt class="text-primary/60">Réglé</dt>
+                            <dd class="whitespace-nowrap font-mono tabular-nums text-primary">{{ $amount($posDocument['paid_amount']) }} FCFA</dd>
+                        </div>
+                        <div class="flex justify-between gap-3 border-t border-secondary/15 pt-3 font-semibold">
+                            <dt class="text-primary">Reste à payer</dt>
+                            <dd class="whitespace-nowrap font-mono tabular-nums text-primary">{{ $amount($posDocument['balance_due']) }} FCFA</dd>
+                        </div>
+                    </dl>
+                </section>
+            </aside>
+        </div>
+    @elseif($isClient)
         @php
             $discount = abs((int) $invoice->items->where('category', 'discount')->sum('total_price'));
         @endphp

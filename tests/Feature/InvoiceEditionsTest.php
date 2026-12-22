@@ -5,16 +5,21 @@ use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Payment;
+use App\Models\PointOfSale;
+use App\Models\RestaurantCustomerOrder;
 use App\Models\Role;
 use App\Models\Room;
 use App\Models\RoomType;
+use App\Models\ShopOrder;
 use App\Models\Supplier;
 use App\Models\SupplierInvoice;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\PosInvoiceNumberService;
 use App\Services\SupplierInvoiceService;
 use App\Services\SupplierSettlement;
 use App\Support\Navigation;
+use App\Support\PointOfSaleCatalog;
 use App\Support\RoleCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -376,4 +381,81 @@ test('un utilisateur sans droit est refusé par URL et les PDF restent protégé
         ->get(route('editions.factures.attachment', ['invoice' => $invoice->id]))
         ->assertOk()
         ->assertHeader('content-type', 'application/pdf');
+});
+
+test('éditions factures clients regroupe tous les POS par point de vente et reste accessible au contrôleur et au manager', function () {
+    PointOfSaleCatalog::sync();
+    $btqPos = PointOfSale::where('slug', 'boutique')->first();
+    $restoPos = PointOfSale::where('slug', 'restaurant')->first();
+    $accountant = ($this->roleUser)('accountant');
+
+    $lodging = ($this->makeClientInvoice)(['invoice_number' => 'H-2026-0001', 'kind' => Invoice::KIND_SEJOUR]);
+
+    $shopOrder = ShopOrder::create([
+        'point_of_sale_id' => $btqPos->id, 'order_number' => 'BTQ-2026-0001', 'customer_name' => 'Jean Boutique',
+        'total_items' => 1, 'subtotal' => 750000, 'tax_amount' => 0, 'total_amount' => 750000,
+        'payment_status' => 'paid', 'payment_method' => 'mtn_momo', 'paid_at' => now(), 'created_by' => $accountant->id,
+    ]);
+    $restoOrder = RestaurantCustomerOrder::create([
+        'invoice_number' => 'RES-2026-0001', 'point_of_sale_id' => $restoPos->id, 'table_number' => 'T4',
+        'customer_name' => 'Marie Table', 'status' => 'served', 'payment_status' => 'paid',
+        'payment_method' => 'orange_money', 'total_amount' => 1200000, 'amount_paid' => 1200000,
+        'placed_at' => now(), 'paid_at' => now(), 'created_by' => $accountant->id,
+    ]);
+
+    foreach (['accountant', 'controller', 'manager'] as $roleSlug) {
+        $viewer = ($this->roleUser)($roleSlug);
+        $this->actingAs($viewer)
+            ->get(route('editions.factures.index', ['tab' => 'clients']))
+            ->assertOk()
+            ->assertSee('H-2026-0001')
+            ->assertSee('BTQ-2026-0001')
+            ->assertSee('RES-2026-0001')
+            ->assertSee('Boutique')
+            ->assertSee('Restaurant');
+
+        $this->get(route('editions.factures.show', ['type' => 'clients', 'invoice' => 'shop-'.$shopOrder->id]))
+            ->assertOk()
+            ->assertSee('BTQ-2026-0001')
+            ->assertSee('Jean Boutique')
+            ->assertSee('MTN Money');
+
+        $this->get(route('editions.factures.show', ['type' => 'clients', 'invoice' => 'res-'.$restoOrder->id]))
+            ->assertOk()
+            ->assertSee('RES-2026-0001')
+            ->assertSee('Marie Table')
+            ->assertSee('Orange Money');
+    }
+
+    // Filtre par POS boutique uniquement
+    $this->actingAs($accountant)
+        ->get(route('editions.factures.index', ['tab' => 'clients', 'pos' => 'pos_'.$btqPos->id]))
+        ->assertOk()
+        ->assertSee('BTQ-2026-0001')
+        ->assertDontSee($lodging->invoice_number)
+        ->assertDontSee('RES-2026-0001');
+});
+
+test('génération séquentielle préfixée par POS partagée entre Hébergement et POS Réception', function () {
+    PointOfSaleCatalog::sync();
+    $svc = app(PosInvoiceNumberService::class);
+    $year = now()->year;
+
+    $firstHotel = $svc->forHebergement();
+    expect($firstHotel)->toBe("H-{$year}-0001");
+
+    Invoice::create([
+        'booking_id' => $this->booking->id, 'customer_id' => $this->customer->id,
+        'invoice_number' => $firstHotel, 'invoice_date' => today(),
+        'subtotal' => 100000, 'tax_amount' => 0, 'tourist_tax_amount' => 0,
+        'total_amount' => 100000, 'paid_amount' => 100000, 'balance_due' => 0, 'status' => 'paid',
+    ]);
+
+    // POS Réception partage la même série H-AAAA-NNNN
+    $secondFromReceptionPos = $svc->forHebergement();
+    expect($secondFromReceptionPos)->toBe("H-{$year}-0002")
+        ->and($svc->forMinibar())->toBe("MB-{$year}-0001")
+        ->and($svc->forBanquet())->toBe("B-{$year}-0001")
+        ->and($svc->forRestaurant())->toBe("RES-{$year}-0001")
+        ->and($svc->forShop())->toBe("BTQ-{$year}-0001");
 });

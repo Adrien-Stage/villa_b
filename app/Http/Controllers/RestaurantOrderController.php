@@ -8,8 +8,11 @@ use App\Models\RestaurantCustomerOrderItem;
 use App\Models\RestaurantMenuCategory;
 use App\Models\RestaurantMenuItem;
 use App\Models\User;
+use App\Notifications\RestaurantOrderAssigned;
 use App\Notifications\RestaurantOrderReady;
 use App\Notifications\RestaurantOrderSentToKitchen;
+use App\Services\PermissionResolver;
+use App\Services\PosInvoiceNumberService;
 use App\Services\RestaurantAssignmentService;
 use App\Services\RestaurantContext;
 use App\Services\RestaurantStockService;
@@ -36,8 +39,7 @@ class RestaurantOrderController extends Controller
     public function __construct(
         private readonly RestaurantStockService $stock,
         private readonly RestaurantAssignmentService $assignment,
-    ) {
-    }
+    ) {}
 
     public function index(Request $request): View
     {
@@ -83,7 +85,7 @@ class RestaurantOrderController extends Controller
             ->orderBy('name')
             ->get();
 
-        $droits = app(\App\Services\PermissionResolver::class);
+        $droits = app(PermissionResolver::class);
         $canManage = $droits->allows($user, 'restaurant.orders.creer');
 
         return view('restaurant.orders.index', [
@@ -104,7 +106,7 @@ class RestaurantOrderController extends Controller
     {
         $order->load('items', 'assignedServer:id,name');
         $user = Auth::user();
-        $droits = app(\App\Services\PermissionResolver::class);
+        $droits = app(PermissionResolver::class);
 
         return view('restaurant.orders.show', [
             'order' => $order,
@@ -136,7 +138,7 @@ class RestaurantOrderController extends Controller
         ]);
 
         $raw = json_decode($validated['items_json'], true);
-        if (!is_array($raw)) {
+        if (! is_array($raw)) {
             return back()->withErrors(['items' => 'Panier invalide.'])->withInput();
         }
 
@@ -144,8 +146,12 @@ class RestaurantOrderController extends Controller
         foreach ($raw as $row) {
             $id = is_array($row) ? (int) ($row['id'] ?? 0) : 0;
             $qty = is_array($row) ? (int) ($row['qty'] ?? 0) : 0;
-            if ($id <= 0 || $qty <= 0) continue;
-            if ($qty > 99) $qty = 99;
+            if ($id <= 0 || $qty <= 0) {
+                continue;
+            }
+            if ($qty > 99) {
+                $qty = 99;
+            }
             $lines[$id] = ($lines[$id] ?? 0) + $qty;
         }
 
@@ -173,14 +179,14 @@ class RestaurantOrderController extends Controller
         $restaurant = (int) $restaurants->first();
 
         $orderType = $validated['order_type'] ?? RestaurantCustomerOrder::ORDER_TYPE_STANDARD;
-        $isComplimentary = !empty($validated['is_complimentary'])
+        $isComplimentary = ! empty($validated['is_complimentary'])
             || in_array($orderType, [RestaurantCustomerOrder::ORDER_TYPE_COMPLIMENTARY, RestaurantCustomerOrder::ORDER_TYPE_STAFF_MEAL], true);
 
         [$order, $shortages] = DB::transaction(function () use ($validated, $lines, $menuItems, $orderType, $isComplimentary, $restaurant) {
             PointOfSale::query()->active()->lockForUpdate()->findOrFail($restaurant)->exiger(PointOfSale::SERVICE_SALLE);
 
             $total = 0;
-            if (!$isComplimentary) {
+            if (! $isComplimentary) {
                 foreach ($lines as $menuItemId => $qty) {
                     $total += (int) $menuItems->get($menuItemId)->price * (int) $qty;
                 }
@@ -189,7 +195,9 @@ class RestaurantOrderController extends Controller
             // Le serveur saisit la commande à la table et la transmet à la cuisine
             // dans le même geste : elle est donc directement affectée à lui et déjà
             // « en cuisine ».
+            $posModel = PointOfSale::find($restaurant);
             $order = RestaurantCustomerOrder::create([
+                'invoice_number' => app(PosInvoiceNumberService::class)->forRestaurant($posModel),
                 'point_of_sale_id' => $restaurant,
                 'source' => 'staff',
                 'created_by' => Auth::id(),
@@ -317,9 +325,9 @@ class RestaurantOrderController extends Controller
 
         $server = User::find($validated['assigned_server_id']);
 
-        $this->safeNotify(fn () => $server?->notify(new \App\Notifications\RestaurantOrderAssigned($order->fresh())), $order);
+        $this->safeNotify(fn () => $server?->notify(new RestaurantOrderAssigned($order->fresh())), $order);
 
-        return back()->with('success', 'Commande réaffectée à ' . ($server?->name ?? 'un autre serveur') . '.');
+        return back()->with('success', 'Commande réaffectée à '.($server?->name ?? 'un autre serveur').'.');
     }
 
     /**
@@ -364,7 +372,7 @@ class RestaurantOrderController extends Controller
      */
     public function markPreparing(RestaurantCustomerOrder $order): RedirectResponse
     {
-        if (!$order->wasSentToKitchen()) {
+        if (! $order->wasSentToKitchen()) {
             return back()->withErrors(['order' => 'Cette commande n\'a pas encore été transmise en cuisine.']);
         }
 
@@ -379,7 +387,7 @@ class RestaurantOrderController extends Controller
      */
     public function markReady(RestaurantCustomerOrder $order): RedirectResponse
     {
-        if (!$order->wasSentToKitchen()) {
+        if (! $order->wasSentToKitchen()) {
             return back()->withErrors(['order' => 'Cette commande n\'a pas encore été transmise en cuisine.']);
         }
 
@@ -437,7 +445,7 @@ class RestaurantOrderController extends Controller
         try {
             $callback();
         } catch (\Throwable $e) {
-            Log::error("Notification commande restaurant #{$order->id} : " . $e->getMessage());
+            Log::error("Notification commande restaurant #{$order->id} : ".$e->getMessage());
         }
     }
 

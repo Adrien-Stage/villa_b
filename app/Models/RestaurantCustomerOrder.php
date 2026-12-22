@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class RestaurantCustomerOrder extends Model
 {
-    use HasFactory, AppartientAUnRestaurant;
+    use AppartientAUnRestaurant, HasFactory;
 
     // Parcours d'une commande, de la salle à la table :
     //   pending    → reçue (portail), affectée à un serveur, pas encore transmise
@@ -20,12 +20,17 @@ class RestaurantCustomerOrder extends Model
     //   ready      → plat prêt, la cuisine signale le serveur
     //   served     → le serveur a apporté le plat à la table
     //   canceled   → annulée
-    const STATUS_PENDING   = 'pending';
+    const STATUS_PENDING = 'pending';
+
     const STATUS_CONFIRMED = 'confirmed';
+
     const STATUS_PREPARING = 'preparing';
-    const STATUS_READY     = 'ready';
-    const STATUS_SERVED    = 'served';
-    const STATUS_CANCELED  = 'canceled';
+
+    const STATUS_READY = 'ready';
+
+    const STATUS_SERVED = 'served';
+
+    const STATUS_CANCELED = 'canceled';
 
     public const STATUSES = [
         self::STATUS_PENDING,
@@ -37,12 +42,12 @@ class RestaurantCustomerOrder extends Model
     ];
 
     public const STATUS_LABELS = [
-        self::STATUS_PENDING   => 'Reçue',
+        self::STATUS_PENDING => 'Reçue',
         self::STATUS_CONFIRMED => 'En cuisine',
         self::STATUS_PREPARING => 'En préparation',
-        self::STATUS_READY     => 'Prête à servir',
-        self::STATUS_SERVED    => 'Servie',
-        self::STATUS_CANCELED  => 'Annulée',
+        self::STATUS_READY => 'Prête à servir',
+        self::STATUS_SERVED => 'Servie',
+        self::STATUS_CANCELED => 'Annulée',
     ];
 
     // Statuts « en cuisine » : la cuisine a le bon en main, le stock est engagé.
@@ -62,8 +67,11 @@ class RestaurantCustomerOrder extends Model
     ];
 
     public const ORDER_TYPE_STANDARD = 'standard';
+
     public const ORDER_TYPE_BREAKFAST_INCLUDED = 'breakfast_included';
+
     public const ORDER_TYPE_COMPLIMENTARY = 'complimentary';
+
     public const ORDER_TYPE_STAFF_MEAL = 'staff_meal';
 
     public const ORDER_TYPES = [
@@ -81,6 +89,7 @@ class RestaurantCustomerOrder extends Model
     ];
 
     protected $fillable = [
+        'invoice_number',
         'source',
         'created_by',
         'assigned_server_id',
@@ -209,5 +218,15 @@ class RestaurantCustomerOrder extends Model
     public function folioItem(): BelongsTo
     {
         return $this->belongsTo(FolioItem::class);
+    }
+
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function paidBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'paid_by');
     }
 }
