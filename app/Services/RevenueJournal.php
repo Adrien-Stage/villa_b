@@ -34,6 +34,8 @@ class RevenueJournal
 
     public const BUCKET_TRANSFER = 'bank_transfer';
 
+    public const BUCKET_LEGACY_MOMO = 'mobile_money';
+
     public const BUCKET_OTHER = 'other';
 
     /**
@@ -57,6 +59,7 @@ class RevenueJournal
      *         bucket: string,
      *         montant: int
      *     }>,
+     *     has_legacy_momo_bucket: bool,
      *     has_other_bucket: bool,
      *     total: int
      * }
@@ -75,12 +78,13 @@ class RevenueJournal
             self::BUCKET_ORANGE => 0,
             self::BUCKET_CARD => 0,
             self::BUCKET_TRANSFER => 0,
+            self::BUCKET_LEGACY_MOMO => 0,
             self::BUCKET_OTHER => 0,
         ];
 
         $rows = array_merge(
             $this->collectPayments($debut, $fin, $points),
-            $this->collectReceptionSales($debut, $fin),
+            $this->collectReceptionSales($debut, $fin, $points),
             $this->collectRestaurantOrders($debut, $fin),
             $this->collectShopOrders($debut, $fin),
             $this->collectBanquetPayments($debut, $fin, $points),
@@ -156,6 +160,7 @@ class RevenueJournal
             'par_mode' => $parMode,
             'par_bucket' => $parBucket,
             'encaissements' => $encaissements,
+            'has_legacy_momo_bucket' => ($parBucket[self::BUCKET_LEGACY_MOMO] ?? 0) !== 0,
             'has_other_bucket' => ($parBucket[self::BUCKET_OTHER] ?? 0) !== 0,
             'total' => $total,
         ];
@@ -169,6 +174,7 @@ class RevenueJournal
             'orange_money' => self::BUCKET_ORANGE,
             'card', 'stripe' => self::BUCKET_CARD,
             'bank_transfer', 'transfer', 'check' => self::BUCKET_TRANSFER,
+            'mobile_money', 'mobile' => self::BUCKET_LEGACY_MOMO,
             default => self::BUCKET_OTHER,
         };
     }
@@ -338,13 +344,16 @@ class RevenueJournal
     }
 
     /**
+     * @param  Collection<int, PointOfSale>  $points
      * @return list<array<string, mixed>>
      */
-    private function collectReceptionSales(DateTimeInterface $debut, DateTimeInterface $fin): array
+    private function collectReceptionSales(DateTimeInterface $debut, DateTimeInterface $fin, Collection $points): array
     {
         if (! Schema::hasTable('reception_sales') || ! Schema::hasColumn('reception_sales', 'point_of_sale_id')) {
             return [];
         }
+
+        $hebergementPosId = (int) ($points->firstWhere('kind', PointOfSale::KIND_HEBERGEMENT)?->id ?? 0);
 
         $rows = DB::table('reception_sales')
             ->whereNull('payment_id')
@@ -354,9 +363,14 @@ class RevenueJournal
 
         $out = [];
         foreach ($rows as $row) {
+            $posId = (int) ($row->point_of_sale_id ?? 0);
+            if ($posId <= 0) {
+                $posId = $hebergementPosId;
+            }
+
             $out[] = [
                 'paid_at' => $row->paid_at ? Carbon::parse($row->paid_at)->format('Y-m-d H:i:s') : null,
-                'point_of_sale_id' => (int) ($row->point_of_sale_id ?? 0),
+                'point_of_sale_id' => $posId,
                 'source_type' => 'reception_sale',
                 'source_id' => $row->id,
                 'invoice_ref' => $row->sale_number ?: ('H-#'.$row->id),

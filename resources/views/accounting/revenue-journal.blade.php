@@ -13,8 +13,11 @@
         \App\Services\RevenueJournal::BUCKET_CARD     => 'Carte',
         \App\Services\RevenueJournal::BUCKET_TRANSFER => 'Virement',
     ];
+    if ($journal['has_legacy_momo_bucket']) {
+        $buckets[\App\Services\RevenueJournal::BUCKET_LEGACY_MOMO] = 'Mobile Money (ancien)';
+    }
     if ($journal['has_other_bucket']) {
-        $buckets[\App\Services\RevenueJournal::BUCKET_OTHER] = 'Autre / Historique';
+        $buckets[\App\Services\RevenueJournal::BUCKET_OTHER] = 'Autres modes';
     }
 
     $currentYear = (int) now()->year;
