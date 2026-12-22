@@ -306,6 +306,7 @@ class ReceptionPosController extends Controller
 
                 $payment = Payment::create([
                     'booking_id' => $booking?->id,
+                    'point_of_sale_id' => $hebergementPos?->id ?? PointOfSale::defaultHebergementId(),
                     'customer_id' => $customerId,
                     'payment_origin' => Payment::ORIGIN_POS_RECEPTION,
                     'cash_register_session_id' => $activeSession->id,

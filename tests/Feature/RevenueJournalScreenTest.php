@@ -236,3 +236,112 @@ test("l'onglet figure dans la navigation du module", function () {
         ->get(route('accounting.cash'))
         ->assertSee('Journal des encaissements');
 });
+
+test('un acompte réservation sans point_of_sale_id historique est rattaché à son POS et non en Non rattaché', function () {
+    $customer = Customer::create(['first_name' => 'Jean', 'last_name' => 'Acompte', 'phone' => '+237690000099']);
+    $roomType = RoomType::create([
+        'name' => 'Confort', 'code' => 'CNF', 'base_capacity' => 2, 'max_capacity' => 2, 'base_price' => 4000000,
+    ]);
+    $room = Room::create(['room_type_id' => $roomType->id, 'number' => '305', 'floor' => 3, 'status' => 'available']);
+    $booking = Booking::create([
+        'booking_number' => 'BKG-ACOMPTE-1', 'customer_id' => $customer->id, 'room_id' => $room->id,
+        'check_in' => today(), 'check_out' => today()->addDays(2), 'price_per_night' => 4000000,
+        'total_room_amount' => 8000000, 'total_nights' => 2, 'total_amount' => 8000000,
+        'paid_amount' => 2500000, 'balance_due' => 5500000, 'status' => 'confirmed',
+    ]);
+
+    Payment::create([
+        'booking_id' => $booking->id,
+        'point_of_sale_id' => null,
+        'customer_id' => $customer->id,
+        'payment_origin' => Payment::ORIGIN_ACOMPTE_RESERVATION,
+        'amount' => 2500000,
+        'method' => 'mtn_momo',
+        'reference' => 'PAY-ACOMPTE-1',
+        'status' => 'completed',
+        'currency' => 'XAF',
+        'paid_at' => now(),
+    ]);
+
+    $this->actingAs(User::factory()->create(['role' => 'accountant']))
+        ->get(route('accounting.revenue_journal'))
+        ->assertOk()
+        ->assertSee('Jean Acompte')
+        ->assertSee('Acompte — en attente de facture')
+        ->assertSee('Hôtel')
+        ->assertDontSee('text-amber-700">recettes sans point de vente', false);
+
+    $journal = app(\App\Services\RevenueJournal::class)->forPeriod(now()->startOfDay(), now()->endOfDay());
+    expect($journal['par_point_de_vente'])->not->toHaveKey('Non rattaché')
+        ->and($journal['encaissements'][0]['point_de_vente'])->toBe('Hôtel');
+});
+
+test('le journal des encaissements propose et génère impression, PDF, Excel et CSV', function () {
+    $hotel = PointOfSale::where('slug', 'hotel')->firstOrFail();
+    $customer = Customer::create(['first_name' => 'Claudine', 'last_name' => 'Export', 'phone' => '+237690000111']);
+    $roomType = RoomType::create([
+        'name' => 'Standard', 'code' => 'STD-EXP', 'base_capacity' => 2, 'max_capacity' => 2, 'base_price' => 3000000,
+    ]);
+    $room = Room::create(['room_type_id' => $roomType->id, 'number' => '108', 'floor' => 1, 'status' => 'available']);
+    $booking = Booking::create([
+        'booking_number' => 'BKG-EXP-1', 'customer_id' => $customer->id, 'room_id' => $room->id,
+        'check_in' => today(), 'check_out' => today()->addDay(), 'price_per_night' => 3000000,
+        'total_room_amount' => 3000000, 'total_nights' => 1, 'total_amount' => 3000000,
+        'paid_amount' => 3000000, 'balance_due' => 0, 'status' => 'completed',
+    ]);
+    $invoice = Invoice::create([
+        'booking_id' => $booking->id, 'customer_id' => $customer->id,
+        'invoice_number' => 'H-2026-0099', 'invoice_date' => today(),
+        'subtotal' => 3000000, 'tax_amount' => 0, 'tourist_tax_amount' => 0,
+        'total_amount' => 3000000, 'paid_amount' => 3000000, 'balance_due' => 0, 'status' => 'paid',
+    ]);
+    Payment::create([
+        'booking_id' => $booking->id, 'point_of_sale_id' => $hotel->id, 'invoice_id' => $invoice->id,
+        'customer_id' => $customer->id, 'amount' => 3000000, 'method' => 'orange_money',
+        'reference' => 'PAY-EXP-1', 'status' => 'completed', 'currency' => 'XAF', 'paid_at' => now(),
+    ]);
+
+    $accountant = User::factory()->create(['role' => 'accountant']);
+    $date = now()->toDateString();
+
+    $this->actingAs($accountant)
+        ->get(route('accounting.revenue_journal', ['mode' => 'day', 'date' => $date]))
+        ->assertOk()
+        ->assertSee('Imprimer')
+        ->assertSee('PDF')
+        ->assertSee('Excel')
+        ->assertSee('CSV');
+
+    $this->actingAs($accountant)
+        ->get(route('accounting.revenue_journal.export', ['mode' => 'day', 'date' => $date, 'format' => 'impression']))
+        ->assertOk()
+        ->assertSee('Journal des encaissements')
+        ->assertSee('H-2026-0099')
+        ->assertSee('Claudine Export')
+        ->assertSee('window.print()', false);
+
+    $pdf = $this->actingAs($accountant)
+        ->get(route('accounting.revenue_journal.export', ['mode' => 'day', 'date' => $date, 'format' => 'pdf']))
+        ->assertOk();
+    expect($pdf->headers->get('content-type'))->toContain('application/pdf');
+
+    $excel = $this->actingAs($accountant)
+        ->get(route('accounting.revenue_journal.export', ['mode' => 'day', 'date' => $date, 'format' => 'excel']))
+        ->assertOk();
+    expect($excel->headers->get('content-type'))
+        ->toContain('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+    $csv = $this->actingAs($accountant)
+        ->get(route('accounting.revenue_journal.export', ['mode' => 'day', 'date' => $date, 'format' => 'csv']))
+        ->assertOk();
+    expect($csv->headers->get('content-type'))->toContain('text/csv');
+    $csvContent = $csv->streamedContent();
+    expect($csvContent)->toContain('MTN Money (FCFA)')
+        ->and($csvContent)->toContain('Orange Money (FCFA)')
+        ->and($csvContent)->toContain('H-2026-0099')
+        ->and($csvContent)->toContain('Claudine Export')
+        ->and($csvContent)->toContain('30000');
+
+    expect($this->actingAs(User::factory()->create(['role' => 'housekeeping_staff']))
+        ->get(route('accounting.revenue_journal.export', ['format' => 'csv']))->status())->not->toBe(200);
+});

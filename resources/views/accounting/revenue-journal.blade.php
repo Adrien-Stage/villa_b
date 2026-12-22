@@ -106,6 +106,26 @@
                     <i data-lucide="chevron-right" class="w-4 h-4"></i>
                 </a>
             @endif
+
+            <div class="flex flex-wrap items-center gap-1.5 border-l border-secondary/20 pl-2">
+                <a href="{{ route('accounting.revenue_journal.export', $period['export_query'] + ['format' => 'impression']) }}"
+                   target="_blank" rel="noopener"
+                   class="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg border border-secondary/25 bg-white text-xs font-medium text-primary hover:bg-accent/20">
+                    <i data-lucide="printer" class="w-3.5 h-3.5"></i> Imprimer
+                </a>
+                <a href="{{ route('accounting.revenue_journal.export', $period['export_query'] + ['format' => 'pdf']) }}"
+                   class="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg border border-secondary/25 bg-white text-xs font-medium text-primary hover:bg-accent/20">
+                    <i data-lucide="file-text" class="w-3.5 h-3.5"></i> PDF
+                </a>
+                <a href="{{ route('accounting.revenue_journal.export', $period['export_query'] + ['format' => 'excel']) }}"
+                   class="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg border border-secondary/25 bg-white text-xs font-medium text-primary hover:bg-accent/20">
+                    <i data-lucide="sheet" class="w-3.5 h-3.5"></i> Excel
+                </a>
+                <a href="{{ route('accounting.revenue_journal.export', $period['export_query'] + ['format' => 'csv']) }}"
+                   class="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg border border-secondary/25 bg-white text-xs font-medium text-primary hover:bg-accent/20">
+                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> CSV
+                </a>
+            </div>
         </div>
     </div>
 </div>

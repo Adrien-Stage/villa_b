@@ -10,6 +10,7 @@ use App\Models\Customer;
 use App\Models\FolioItem;
 use App\Models\GroupBooking;
 use App\Models\Payment;
+use App\Models\PointOfSale;
 use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\Tenant;
@@ -146,6 +147,7 @@ class GroupBookingController extends Controller
         if ($depositAmount > 0 && $request->filled('payment_method')) {
             $payment = \App\Models\Payment::create([
                 'booking_id' => null, // Ce n'est pas lié à une chambre spécifique
+                'point_of_sale_id' => $activeSession->point_of_sale_id ?? PointOfSale::defaultHebergementId(),
                 'customer_id' => $group->contact_customer_id,
                 'payment_origin' => Payment::ORIGIN_GROUPE,
                 'amount' => $depositAmount,
@@ -758,6 +760,7 @@ class GroupBookingController extends Controller
 
                 $createdPayment = Payment::create([
                     'booking_id' => $booking->id,
+                    'point_of_sale_id' => $activeSession->point_of_sale_id ?? PointOfSale::defaultHebergementId(),
                     'customer_id' => $booking->customer_id,
                     'payment_origin' => Payment::ORIGIN_GROUPE,
                     'amount' => $share,

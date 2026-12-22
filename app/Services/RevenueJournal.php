@@ -3,9 +3,11 @@
 namespace App\Services;
 
 use App\Models\Invoice;
+use App\Models\Payment;
 use App\Models\PointOfSale;
 use Carbon\Carbon;
 use DateTimeInterface;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -77,7 +79,7 @@ class RevenueJournal
         ];
 
         $rows = array_merge(
-            $this->collectPayments($debut, $fin),
+            $this->collectPayments($debut, $fin, $points),
             $this->collectReceptionSales($debut, $fin),
             $this->collectRestaurantOrders($debut, $fin),
             $this->collectShopOrders($debut, $fin),
@@ -172,26 +174,40 @@ class RevenueJournal
     }
 
     /**
+     * @param  Collection<int, PointOfSale>  $points
      * @return list<array<string, mixed>>
      */
-    private function collectPayments(DateTimeInterface $debut, DateTimeInterface $fin): array
+    private function collectPayments(DateTimeInterface $debut, DateTimeInterface $fin, Collection $points): array
     {
         if (! Schema::hasTable('payments') || ! Schema::hasColumn('payments', 'point_of_sale_id')) {
             return [];
+        }
+
+        $columns = [
+            'id', 'point_of_sale_id', 'booking_id', 'invoice_id', 'customer_id',
+            'partner_organization_id', 'purpose', 'amount', 'method', 'reference', 'paid_at',
+        ];
+        if (Schema::hasColumn('payments', 'cash_register_session_id')) {
+            $columns[] = 'cash_register_session_id';
+        }
+        if (Schema::hasColumn('payments', 'payment_origin')) {
+            $columns[] = 'payment_origin';
         }
 
         $rows = DB::table('payments')
             ->whereBetween('paid_at', [$debut, $fin])
             ->where('status', 'completed')
             ->where(fn ($f) => $f->where('method', '!=', 'partner_wallet')->orWhereNull('method'))
-            ->get([
-                'id', 'point_of_sale_id', 'booking_id', 'invoice_id', 'customer_id',
-                'partner_organization_id', 'purpose', 'amount', 'method', 'reference', 'paid_at',
-            ]);
+            ->get($columns);
 
         if ($rows->isEmpty()) {
             return [];
         }
+
+        $sessionIds = $rows->pluck('cash_register_session_id')->filter()->unique()->values()->all();
+        $sessions = ($sessionIds !== [] && Schema::hasTable('cash_register_sessions'))
+            ? DB::table('cash_register_sessions')->whereIn('id', $sessionIds)->get(['id', 'point_of_sale_id', 'module'])->keyBy('id')
+            : collect();
 
         $directInvoiceIds = $rows->pluck('invoice_id')->filter()->unique()->values()->all();
         $bookingIds = $rows->pluck('booking_id')->filter()->unique()->values()->all();
@@ -228,9 +244,7 @@ class RevenueJournal
 
         $out = [];
         foreach ($rows as $row) {
-            $pointId = ($row->purpose ?? null) === 'partner_deposit'
-                ? -1
-                : (int) ($row->point_of_sale_id ?? 0);
+            $pointId = $this->resolvePaymentPointOfSaleId($row, $sessions, $points);
 
             $invoice = null;
             if ($row->invoice_id && isset($directInvoices[$row->invoice_id])) {
@@ -269,6 +283,58 @@ class RevenueJournal
         }
 
         return $out;
+    }
+
+    /**
+     * @param  Collection<int, object>  $sessions
+     * @param  Collection<int, PointOfSale>  $points
+     */
+    private function resolvePaymentPointOfSaleId(object $row, Collection $sessions, Collection $points): int
+    {
+        if (($row->purpose ?? null) === 'partner_deposit') {
+            return -1;
+        }
+
+        if ((int) ($row->point_of_sale_id ?? 0) > 0) {
+            return (int) $row->point_of_sale_id;
+        }
+
+        $sessionId = $row->cash_register_session_id ?? null;
+        if ($sessionId && isset($sessions[$sessionId])) {
+            $session = $sessions[$sessionId];
+            if ((int) ($session->point_of_sale_id ?? 0) > 0) {
+                return (int) $session->point_of_sale_id;
+            }
+            $kindFromModule = match ($session->module ?? null) {
+                'reception', 'hotel' => PointOfSale::KIND_HEBERGEMENT,
+                'shop' => PointOfSale::KIND_BOUTIQUE,
+                'restaurant' => PointOfSale::KIND_RESTAURATION,
+                default => null,
+            };
+            if ($kindFromModule !== null && ($pos = $points->firstWhere('kind', $kindFromModule))) {
+                return (int) $pos->id;
+            }
+        }
+
+        $origin = $row->payment_origin ?? null;
+        $isHebergementFlow = ($row->booking_id ?? null) !== null
+            || ($row->invoice_id ?? null) !== null
+            || in_array($origin, [
+                Payment::ORIGIN_ACOMPTE_RESERVATION,
+                Payment::ORIGIN_CHECK_IN,
+                Payment::ORIGIN_SEJOUR_NUITEES,
+                Payment::ORIGIN_CHECK_OUT,
+                Payment::ORIGIN_FACTURE_COMPLEMENTAIRE,
+                Payment::ORIGIN_GROUPE,
+                Payment::ORIGIN_POS_RECEPTION,
+                Payment::ORIGIN_REMBOURSEMENT_ANNULATION,
+            ], true);
+
+        if ($isHebergementFlow && ($hebergement = $points->firstWhere('kind', PointOfSale::KIND_HEBERGEMENT))) {
+            return (int) $hebergement->id;
+        }
+
+        return 0;
     }
 
     /**

@@ -318,6 +318,14 @@
   "manager",
   "support"
  ],
+ "accounting.revenue_journal.export": [
+  "accountant",
+  "admin",
+  "controller",
+  "finance_manager",
+  "manager",
+  "support"
+ ],
  "achats.index": [
   "admin",
   "controller",
