@@ -358,6 +358,7 @@ class RevenueJournal
         $rows = DB::table('reception_sales')
             ->whereNull('payment_id')
             ->where('payment_status', 'paid')
+            ->where(fn ($q) => $q->where('payment_method', '!=', 'room_charge')->orWhereNull('payment_method'))
             ->whereBetween('paid_at', [$debut, $fin])
             ->get(['id', 'point_of_sale_id', 'sale_number', 'customer_name', 'total_amount', 'payment_method', 'paid_at']);
 
@@ -402,6 +403,7 @@ class RevenueJournal
 
         $rows = DB::table('restaurant_customer_orders')
             ->where('payment_status', 'paid')
+            ->where(fn ($q) => $q->where('payment_method', '!=', 'room_charge')->orWhereNull('payment_method'))
             ->whereBetween('paid_at', [$debut, $fin])
             ->get($cols);
 
@@ -441,6 +443,7 @@ class RevenueJournal
 
         $rows = DB::table('shop_orders')
             ->where('payment_status', 'paid')
+            ->where(fn ($q) => $q->where('payment_method', '!=', 'room_charge')->orWhereNull('payment_method'))
             ->whereBetween('paid_at', [$debut, $fin])
             ->get(['id', 'point_of_sale_id', 'order_number', 'customer_name', 'total_amount', 'payment_method', 'paid_at']);
 

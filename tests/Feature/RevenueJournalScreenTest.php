@@ -375,3 +375,47 @@ test('une vente réception sans point_of_sale_id remonte sous Hôtel et mobile_m
         ->assertDontSee('Autre / Historique')
         ->assertDontSee('text-amber-700">recettes sans point de vente', false);
 });
+
+test('les mises sur note de chambre (room_charge) restaurant et boutique ne créent pas d encaissement ni de colonne Autres modes', function () {
+    $accountant = User::factory()->create(['role' => 'accountant']);
+    $resto = PointOfSale::where('slug', 'restaurant')->firstOrFail();
+    $boutique = PointOfSale::where('slug', 'boutique')->firstOrFail();
+
+    \App\Models\RestaurantCustomerOrder::create([
+        'point_of_sale_id' => $resto->id,
+        'table_number' => 'T1',
+        'customer_name' => 'Client Hôtel',
+        'status' => 'served',
+        'payment_status' => 'paid',
+        'payment_method' => 'room_charge',
+        'total_amount' => 1700000,
+        'amount_paid' => 1700000,
+        'placed_at' => now(),
+        'paid_at' => now(),
+        'created_by' => $accountant->id,
+    ]);
+
+    ShopOrder::create([
+        'point_of_sale_id' => $boutique->id,
+        'order_number' => 'BTQ-RC-001',
+        'customer_name' => 'Client Hôtel Boutique',
+        'total_items' => 1,
+        'subtotal' => 1200000,
+        'tax_amount' => 0,
+        'total_amount' => 1200000,
+        'payment_status' => 'paid',
+        'payment_method' => 'room_charge',
+        'paid_at' => now(),
+        'created_by' => $accountant->id,
+    ]);
+
+    // Un encaissement réel en espèces uniquement
+    encaisser('restaurant', 500000, 'cash');
+
+    $this->actingAs($accountant)
+        ->get(route('accounting.revenue_journal'))
+        ->assertOk()
+        ->assertSee('5 000 FCFA')
+        ->assertDontSee('Autres modes')
+        ->assertDontSee('Client Hôtel');
+});
