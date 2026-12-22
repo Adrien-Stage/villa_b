@@ -9,6 +9,7 @@ use App\Models\BookingCancellation;
 use App\Models\CancellationPolicy;
 use App\Models\FolioItem;
 use App\Models\Payment;
+use App\Models\PointOfSale;
 use App\Models\User;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -196,6 +197,7 @@ class CancellationPolicyService
 
                     $payment = Payment::create([
                         'booking_id'               => $booking->id,
+                        'point_of_sale_id'         => $activeSession->point_of_sale_id ?? PointOfSale::defaultHebergementId(),
                         'customer_id'              => $booking->customer_id,
                         'payment_origin'           => Payment::ORIGIN_REMBOURSEMENT_ANNULATION,
                         'amount'                   => -$calc['refund_amount'], // Négatif pour sortie/remboursement

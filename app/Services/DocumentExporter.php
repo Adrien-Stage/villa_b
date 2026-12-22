@@ -30,6 +30,7 @@ class DocumentExporter
     public const FORMAT_PDF        = 'pdf';
     public const FORMAT_EXCEL      = 'excel';
     public const FORMAT_WORD       = 'word';
+    public const FORMAT_CSV        = 'csv';
 
     /** Formats proposés à l'écran, dans l'ordre d'affichage. */
     public const FORMATS = [
@@ -50,6 +51,7 @@ class DocumentExporter
             self::FORMAT_PDF   => $this->pdf($document),
             self::FORMAT_EXCEL => $this->excel($document),
             self::FORMAT_WORD  => $this->word($document),
+            self::FORMAT_CSV   => $this->csv($document),
             // L'aperçu imprimable est la même page que le PDF : ce que
             // l'utilisateur voit à l'écran est ce qui sortira de l'imprimante.
             default            => $this->impression($document),
@@ -291,6 +293,52 @@ class DocumentExporter
         return $this->flux($document->nomDeFichier('docx'),
             'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
             fn () => \PhpOffice\PhpWord\IOFactory::createWriter($word, 'Word2007')->save('php://output'));
+    }
+
+    private function csv(Document $document): StreamedResponse
+    {
+        $etab = $document->enTeteEtablissement();
+        $devise = $etab['devise'] ?? 'FCFA';
+        $colonnes = $document->lesColonnes();
+
+        return $this->flux($document->nomDeFichier('csv'), 'text/csv; charset=UTF-8', function () use ($document, $colonnes, $devise): void {
+            $stream = fopen('php://output', 'w');
+            fwrite($stream, "\xEF\xBB\xBF");
+
+            $headers = array_map(
+                fn (Colonne $c) => $c->type === Colonne::MONTANT ? "{$c->libelle} ({$devise})" : $c->libelle,
+                $colonnes
+            );
+            fputcsv($stream, $headers, ';', '"', '');
+
+            $sanitize = static fn ($v) => is_string($v) && preg_match('/^[\s]*[=+@-]/u', $v)
+                ? "'".$v
+                : ($v ?? '');
+
+            foreach ($document->lesLignes() as $donnee) {
+                $row = [];
+                foreach ($colonnes as $colonne) {
+                    $row[] = $sanitize($colonne->valeurBrute($document->valeur($donnee, $colonne)));
+                }
+                fputcsv($stream, $row, ';', '"', '');
+            }
+
+            if ($document->lesTotaux() !== []) {
+                $totRow = [];
+                foreach ($colonnes as $index => $colonne) {
+                    if ($index === 0) {
+                        $totRow[] = 'Total ('.$document->lesLignes()->count().' ligne(s))';
+                    } elseif (array_key_exists($colonne->cle, $document->lesTotaux())) {
+                        $totRow[] = $colonne->valeurBrute($document->lesTotaux()[$colonne->cle]);
+                    } else {
+                        $totRow[] = '';
+                    }
+                }
+                fputcsv($stream, $totRow, ';', '"', '');
+            }
+
+            fclose($stream);
+        });
     }
 
     private function flux(string $nom, string $type, callable $ecrire): StreamedResponse

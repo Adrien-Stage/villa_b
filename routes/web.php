@@ -1018,6 +1018,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/creances', [$c, 'receivables'])->name('receivables');
         Route::get('/caisse', [$c, 'cash'])->name('cash');
         Route::get('/journal-encaissements', [$c, 'revenueJournal'])->name('revenue_journal');
+        Route::get('/journal-encaissements/exporter', [$c, 'exportRevenueJournal'])->name('revenue_journal.export');
 
         Route::get('/depenses', [$c, 'expenses'])->name('expenses');
         Route::post('/depenses', [$c, 'storeExpense'])->name('expenses.store');
