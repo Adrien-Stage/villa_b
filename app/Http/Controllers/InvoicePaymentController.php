@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\CashRegisterActivity;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\PointOfSale;
 use App\Services\CashRegisterCircuit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -57,6 +58,7 @@ class InvoicePaymentController extends Controller
 
                 $paiement = Payment::create([
                     'booking_id'               => $facture->booking_id,
+                    'point_of_sale_id'         => $session->point_of_sale_id ?? PointOfSale::defaultHebergementId(),
                     'customer_id'              => $facture->customer_id,
                     'invoice_id'               => $facture->id,
                     'payment_origin'           => Payment::ORIGIN_FACTURE_COMPLEMENTAIRE,

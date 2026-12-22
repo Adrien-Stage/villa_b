@@ -13,6 +13,7 @@ use App\Models\HousekeepingLog;
 use App\Models\HousekeepingTeam;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\PointOfSale;
 use App\Models\RecoveryItem;
 use App\Models\Room;
 use App\Models\User;
@@ -100,6 +101,7 @@ class RepriseHebergementApplier
         if ($depositCents > 0) {
             Payment::create([
                 'booking_id' => $booking->id,
+                'point_of_sale_id' => PointOfSale::defaultHebergementId(),
                 'customer_id' => $customer->id,
                 'payment_origin' => Payment::ORIGIN_ACOMPTE_RESERVATION,
                 'cash_register_session_id' => null,
@@ -198,6 +200,7 @@ class RepriseHebergementApplier
 
             Payment::create([
                 'booking_id' => $booking->id,
+                'point_of_sale_id' => PointOfSale::defaultHebergementId(),
                 'customer_id' => $customer->id,
                 'payment_origin' => Payment::ORIGIN_SEJOUR_NUITEES,
                 'cash_register_session_id' => $sessionId,
@@ -286,6 +289,7 @@ class RepriseHebergementApplier
 
         $payment = Payment::create([
             'booking_id' => $booking->id,
+            'point_of_sale_id' => PointOfSale::defaultHebergementId(),
             'customer_id' => $booking->customer_id,
             'payment_origin' => Payment::ORIGIN_SEJOUR_NUITEES,
             'cash_register_session_id' => $sessionId,

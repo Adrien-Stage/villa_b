@@ -3,18 +3,24 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\PaginatesLists;
+use App\Models\AuditLog;
 use App\Models\Expense;
 use App\Services\AccountingService;
+use App\Services\DocumentExporter;
 use App\Services\LedgerPostingService;
 use App\Services\LedgerService;
 use App\Services\RevenueJournal;
-use Carbon\Carbon;
+use App\Support\Document\Colonne;
+use App\Support\Document\Document;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Module comptabilité (comptabilité de caisse). Piloté par le rôle Comptable
@@ -98,6 +104,110 @@ class AccountingController extends Controller
             'period' => $period,
             'journal' => $journal->forPeriod($period['from'], $period['to']),
         ]);
+    }
+
+    public function exportRevenueJournal(
+        Request $request,
+        RevenueJournal $journal,
+        DocumentExporter $exporter
+    ): Response|StreamedResponse {
+        $format = (string) $request->query('format', DocumentExporter::FORMAT_PDF);
+        if (! in_array($format, [
+            DocumentExporter::FORMAT_IMPRESSION,
+            DocumentExporter::FORMAT_PDF,
+            DocumentExporter::FORMAT_EXCEL,
+            DocumentExporter::FORMAT_CSV,
+        ], true)) {
+            abort(404);
+        }
+
+        $period = $this->revenueJournalPeriod($request);
+        $data = $journal->forPeriod($period['from'], $period['to']);
+        $document = $this->revenueJournalDocument($period, $data);
+
+        if (Auth::id() !== null) {
+            AuditLog::record(
+                Auth::id(),
+                'export',
+                "Export journal des encaissements ({$format}, {$period['label']})",
+                'accounting',
+                ['format' => $format, 'mode' => $period['mode'], 'from' => $period['from']->toDateString(), 'to' => $period['to']->toDateString()]
+            );
+        }
+
+        return $exporter->rendre($document, $format);
+    }
+
+    private function revenueJournalDocument(array $period, array $journalData): Document
+    {
+        $modeLabel = match ($period['mode']) {
+            'day' => 'Jour',
+            'month' => 'Mois',
+            'range' => 'Période',
+            'year' => 'Année',
+            default => (string) $period['mode'],
+        };
+
+        $colonnes = [
+            Colonne::dateHeure('paid_at', 'Date / Heure'),
+            Colonne::texte('point_de_vente', 'Point de vente'),
+            Colonne::texte('invoice_ref_display', 'Référence facture'),
+            Colonne::texte('client', 'Client'),
+            Colonne::montant('bucket_cash', 'Espèces'),
+            Colonne::montant('bucket_mtn_momo', 'MTN Money'),
+            Colonne::montant('bucket_orange_money', 'Orange Money'),
+            Colonne::montant('bucket_card', 'Carte'),
+            Colonne::montant('bucket_bank_transfer', 'Virement'),
+        ];
+
+        $totaux = [
+            'bucket_cash' => (int) ($journalData['par_bucket'][RevenueJournal::BUCKET_CASH] ?? 0),
+            'bucket_mtn_momo' => (int) ($journalData['par_bucket'][RevenueJournal::BUCKET_MTN] ?? 0),
+            'bucket_orange_money' => (int) ($journalData['par_bucket'][RevenueJournal::BUCKET_ORANGE] ?? 0),
+            'bucket_card' => (int) ($journalData['par_bucket'][RevenueJournal::BUCKET_CARD] ?? 0),
+            'bucket_bank_transfer' => (int) ($journalData['par_bucket'][RevenueJournal::BUCKET_TRANSFER] ?? 0),
+        ];
+
+        if ($journalData['has_other_bucket']) {
+            $colonnes[] = Colonne::montant('bucket_other', 'Autre / Historique');
+            $totaux['bucket_other'] = (int) ($journalData['par_bucket'][RevenueJournal::BUCKET_OTHER] ?? 0);
+        }
+
+        $colonnes[] = Colonne::montant('montant', 'Total');
+        $totaux['montant'] = (int) $journalData['total'];
+
+        $lignes = array_map(static function (array $row): array {
+            $b = $row['bucket'];
+            $m = (int) $row['montant'];
+
+            return [
+                'paid_at' => $row['paid_at'],
+                'point_de_vente' => $row['point_de_vente'],
+                'invoice_ref_display' => $row['is_pending_invoice']
+                    ? 'Acompte — en attente de facture'
+                    : ($row['invoice_ref'] ?: '—'),
+                'client' => $row['client'],
+                'bucket_cash' => $b === RevenueJournal::BUCKET_CASH ? $m : 0,
+                'bucket_mtn_momo' => $b === RevenueJournal::BUCKET_MTN ? $m : 0,
+                'bucket_orange_money' => $b === RevenueJournal::BUCKET_ORANGE ? $m : 0,
+                'bucket_card' => $b === RevenueJournal::BUCKET_CARD ? $m : 0,
+                'bucket_bank_transfer' => $b === RevenueJournal::BUCKET_TRANSFER ? $m : 0,
+                'bucket_other' => $b === RevenueJournal::BUCKET_OTHER ? $m : 0,
+                'montant' => $m,
+            ];
+        }, $journalData['encaissements']);
+
+        return Document::intitule('Journal des encaissements')
+            ->sousTitre($period['label'])
+            ->periode($period['from'], $period['to'])
+            ->filtres([
+                'Filtre' => $modeLabel,
+                'Encaissements' => count($journalData['encaissements']).' pièce(s)',
+            ])
+            ->colonnes($colonnes)
+            ->lignes($lignes)
+            ->totaux($totaux)
+            ->note('Les règlements par facture et par mode (Espèces, MTN Money, Orange Money, Carte, Virement) sont ventilés par point de vente. Les montants sur les exports tableur sont exprimés en FCFA.');
     }
 
     // ── Dépenses ─────────────────────────────────────────────────────────────
@@ -279,7 +389,7 @@ class AccountingController extends Controller
      *   - range (du ... au ...)
      *   - year  (YYYY)
      *
-     * @return array{mode:string, from:Carbon, to:Carbon, label:string, date:string, month:string, year:int, prev_query:?array, next_query:?array}
+     * @return array{mode:string, from:Carbon, to:Carbon, label:string, date:string, month:string, year:int, prev_query:?array, next_query:?array, export_query:array<string, string|int>}
      */
     private function revenueJournalPeriod(Request $request): array
     {
@@ -353,6 +463,13 @@ class AccountingController extends Controller
             $nextQuery = ['mode' => 'day', 'date' => $from->copy()->addDay()->toDateString()];
         }
 
+        $exportQuery = match ($mode) {
+            'range' => ['mode' => 'range', 'from' => $from->toDateString(), 'to' => $to->toDateString()],
+            'month' => ['mode' => 'month', 'month' => $monthVal],
+            'year' => ['mode' => 'year', 'year' => $yearVal],
+            default => ['mode' => 'day', 'date' => $dateVal],
+        };
+
         return [
             'mode' => $mode,
             'from' => $from,
@@ -363,6 +480,7 @@ class AccountingController extends Controller
             'year' => $yearVal,
             'prev_query' => $prevQuery,
             'next_query' => $nextQuery,
+            'export_query' => $exportQuery,
         ];
     }
 }

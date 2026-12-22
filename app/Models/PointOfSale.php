@@ -246,6 +246,17 @@ class PointOfSale extends Model
         return $query->where('kind', $kind);
     }
 
+    public static function defaultHebergementId(): ?int
+    {
+        if (! Schema::hasTable('points_of_sale')) {
+            return null;
+        }
+
+        $id = self::query()->ofKind(self::KIND_HEBERGEMENT)->value('id');
+
+        return $id !== null ? (int) $id : null;
+    }
+
     /**
      * Numéro de pièce préfixé par la série du point de vente.
      *

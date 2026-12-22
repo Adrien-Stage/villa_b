@@ -1285,6 +1285,7 @@ class BookingController extends Controller
         if ($paymentAmount > 0) {
             $payment = Payment::create([
                 'booking_id' => $booking->id,
+                'point_of_sale_id' => $activeSession->point_of_sale_id ?? PointOfSale::defaultHebergementId(),
                 'customer_id' => $booking->customer_id,
                 'payment_origin' => Payment::ORIGIN_ACOMPTE_RESERVATION,
                 'amount' => $paymentAmount,
