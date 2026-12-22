@@ -36,7 +36,7 @@ class ShopOrderController extends Controller
         $filters = $request->validate([
             'search' => 'nullable|string|max:120',
             'payment_status' => 'nullable|in:paid,unpaid,refunded',
-            'payment_method' => 'nullable|in:cash,mtn_momo,orange_money,mobile_money,card,room_charge,other',
+            'payment_method' => 'nullable|in:cash,mtn_momo,orange_money,card,room_charge,other',
             'date_from' => 'nullable|date',
             'date_to' => array_filter([
                 'nullable',
