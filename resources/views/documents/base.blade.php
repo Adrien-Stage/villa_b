@@ -46,16 +46,17 @@
                   padding: 2px 7px; margin: 0 4px 4px 0; font-size: 9px; color: #6b5744; }
         .filtre b { color: #391F0E; font-weight: 600; }
 
-        table.donnees { width: 100%; border-collapse: collapse; }
-        table.donnees thead th { background: #391F0E; color: #EED4A3; text-align: left; padding: 6px 8px;
-                                 font-size: 9px; text-transform: uppercase; letter-spacing: .4px; font-weight: 600; }
-        table.donnees tbody td { padding: 5px 8px; border-bottom: 1px solid #ece3d6; font-size: 10px; }
+        table.donnees { width: 100%; border-collapse: collapse; table-layout: auto; }
+        table.donnees thead th { background: #391F0E; color: #EED4A3; text-align: left; padding: 6px 6px;
+                                 font-size: 8.5px; text-transform: uppercase; letter-spacing: .3px; font-weight: 600; }
+        table.donnees tbody td { padding: 5px 6px; border-bottom: 1px solid #ece3d6; font-size: 9.5px; }
         table.donnees tbody tr:nth-child(even) td { background: #fdfaf6; }
-        table.donnees tfoot td { padding: 7px 8px; border-top: 2px solid #391F0E; font-weight: bold;
-                                 font-size: 10.5px; color: #391F0E; background: #faf5ee; }
-        .droite { text-align: right; }
+        table.donnees tbody tr.ligne-total td { padding: 7px 6px; border-top: 2px solid #391F0E; border-bottom: none;
+                                              font-weight: bold; font-size: 10px; color: #391F0E; background: #faf5ee; }
+        table.donnees thead th.droite,
+        table.donnees tbody td.droite,
+        .droite { text-align: right; white-space: nowrap; }
         .feuille-suivante { page-break-before: always; }
-        table.donnees { table-layout: fixed; }
         table.donnees td, table.donnees th { overflow-wrap: break-word; word-wrap: break-word; }
         table.donnees tr { page-break-inside: avoid; }
         .vide { padding: 28px; text-align: center; color: #a3917e; font-size: 11px; font-style: italic; }
@@ -144,11 +145,9 @@
                     @endforeach
                 </tr>
             @endforeach
-        </tbody>
 
-        @if($document->lesTotaux())
-            <tfoot>
-                <tr>
+            @if($document->lesTotaux())
+                <tr class="ligne-total">
                     @foreach($colonnes as $index => $colonne)
                         <td class="{{ $colonne->alignementDroite() ? 'droite' : '' }}">
                             @if($index === 0)
@@ -159,8 +158,8 @@
                         </td>
                     @endforeach
                 </tr>
-            </tfoot>
-        @endif
+            @endif
+        </tbody>
     </table>
 @endif
 

@@ -168,8 +168,13 @@ class AccountingController extends Controller
             'bucket_bank_transfer' => (int) ($journalData['par_bucket'][RevenueJournal::BUCKET_TRANSFER] ?? 0),
         ];
 
+        if ($journalData['has_legacy_momo_bucket']) {
+            $colonnes[] = Colonne::montant('bucket_mobile_money', 'Mobile Money (ancien)');
+            $totaux['bucket_mobile_money'] = (int) ($journalData['par_bucket'][RevenueJournal::BUCKET_LEGACY_MOMO] ?? 0);
+        }
+
         if ($journalData['has_other_bucket']) {
-            $colonnes[] = Colonne::montant('bucket_other', 'Autre / Historique');
+            $colonnes[] = Colonne::montant('bucket_other', 'Autres modes');
             $totaux['bucket_other'] = (int) ($journalData['par_bucket'][RevenueJournal::BUCKET_OTHER] ?? 0);
         }
 
@@ -192,6 +197,7 @@ class AccountingController extends Controller
                 'bucket_orange_money' => $b === RevenueJournal::BUCKET_ORANGE ? $m : 0,
                 'bucket_card' => $b === RevenueJournal::BUCKET_CARD ? $m : 0,
                 'bucket_bank_transfer' => $b === RevenueJournal::BUCKET_TRANSFER ? $m : 0,
+                'bucket_mobile_money' => $b === RevenueJournal::BUCKET_LEGACY_MOMO ? $m : 0,
                 'bucket_other' => $b === RevenueJournal::BUCKET_OTHER ? $m : 0,
                 'montant' => $m,
             ];

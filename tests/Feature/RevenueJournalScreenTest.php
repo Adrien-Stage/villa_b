@@ -318,6 +318,10 @@ test('le journal des encaissements propose et génère impression, PDF, Excel et
         ->assertSee('Journal des encaissements')
         ->assertSee('H-2026-0099')
         ->assertSee('Claudine Export')
+        ->assertSee('<th class="droite">Espèces</th>', false)
+        ->assertSee('<th class="droite">Total</th>', false)
+        ->assertSee('class="ligne-total"', false)
+        ->assertDontSee('<tfoot>', false)
         ->assertSee('window.print()', false);
 
     $pdf = $this->actingAs($accountant)
@@ -344,4 +348,30 @@ test('le journal des encaissements propose et génère impression, PDF, Excel et
 
     expect($this->actingAs(User::factory()->create(['role' => 'housekeeping_staff']))
         ->get(route('accounting.revenue_journal.export', ['format' => 'csv']))->status())->not->toBe(200);
+});
+
+test('une vente réception sans point_of_sale_id remonte sous Hôtel et mobile_money historique affiche un libellé explicite', function () {
+    $accountant = User::factory()->create(['role' => 'accountant']);
+
+    \App\Models\ReceptionSale::create([
+        'point_of_sale_id' => null,
+        'user_id' => $accountant->id,
+        'sale_number' => 'DEMO-RS-9001',
+        'customer_name' => 'Client Réception Test',
+        'subtotal' => 2500000,
+        'tax_amount' => 0,
+        'total_amount' => 2500000,
+        'payment_method' => 'mobile_money',
+        'payment_status' => 'paid',
+        'paid_at' => now(),
+    ]);
+
+    $this->actingAs($accountant)
+        ->get(route('accounting.revenue_journal'))
+        ->assertOk()
+        ->assertSee('DEMO-RS-9001')
+        ->assertSee('Hôtel')
+        ->assertSee('Mobile Money (ancien)')
+        ->assertDontSee('Autre / Historique')
+        ->assertDontSee('text-amber-700">recettes sans point de vente', false);
 });
