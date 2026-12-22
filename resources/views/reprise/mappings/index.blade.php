@@ -18,6 +18,21 @@
 
 @include('reprise.partials.flash')
 
+@if(auth()->user()?->isAdmin() && ! app(\App\Services\PermissionResolver::class)->allows(auth()->user(), 'reprise.mappings.creer'))
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900">
+        <div>
+            <p class="font-semibold">Mode consultation (Administrateur)</p>
+            <p class="mt-0.5 text-amber-800/90">
+                L'ajout et la suppression de correspondances nécessitent un rôle métier habilité ou une <strong>Intervention</strong> active (« Reprise des données »).
+            </p>
+        </div>
+        <a href="{{ route('interventions.index') }}"
+           class="shrink-0 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100">
+            Déclarer une intervention
+        </a>
+    </div>
+@endif
+
 <div class="mb-6 rounded-xl border border-secondary/15 bg-white p-5 shadow-sm">
     <h2 class="mb-3 font-heading text-base font-semibold text-primary">Modèles téléchargeables par domaine</h2>
     <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">

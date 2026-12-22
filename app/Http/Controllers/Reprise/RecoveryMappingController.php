@@ -45,7 +45,7 @@ class RecoveryMappingController extends Controller
             'suppliers' => Supplier::orderBy('name')->get(['id', 'code', 'name']),
             'stockItems' => StockItem::orderBy('name')->get(['id', 'reference', 'name']),
             'shopProducts' => ShopProduct::orderBy('name')->get(['id', 'sku', 'name']),
-            'accounts' => Account::orderBy('code')->get(['id', 'code', 'name']),
+            'accounts' => Account::orderBy('code')->get(['id', 'code', 'label']),
         ]);
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\PermissionCatalog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -36,6 +37,7 @@ class Intervention extends Model
         'boutique' => ['Boutique', ['shop']],
         'economat' => ['Économat', ['economat']],
         'comptabilite' => ['Comptabilité et caisses', ['accounting']],
+        'reprise' => ['Reprise des données', ['reprise']],
     ];
 
     protected $fillable = [
@@ -73,7 +75,7 @@ class Intervention extends Model
     public function couvre(string $permission): bool
     {
         // Une intervention de dépannage n'ouvre JAMAIS les actes exclusifs réservés (Constat S6)
-        if (\App\Support\PermissionCatalog::estNonDerogeable($permission)) {
+        if (PermissionCatalog::estNonDerogeable($permission)) {
             return false;
         }
 
