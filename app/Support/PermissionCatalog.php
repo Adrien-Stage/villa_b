@@ -60,11 +60,11 @@ class PermissionCatalog
      * une action métier et se conserve tel quel.
      */
     private const VERBES = [
-        'index' => 'voir',   'show'   => 'voir',   'list'  => 'voir',
-        'search' => 'voir',  'data'   => 'voir',   'print' => 'voir',
+        'index' => 'voir',   'show' => 'voir',   'list' => 'voir',
+        'search' => 'voir',  'data' => 'voir',   'print' => 'voir',
         'summary' => 'voir', 'recueil' => 'voir',
-        'create' => 'creer', 'store'  => 'creer',
-        'edit'   => 'modifier', 'update' => 'modifier', 'patch' => 'modifier',
+        'create' => 'creer', 'store' => 'creer',
+        'edit' => 'modifier', 'update' => 'modifier', 'patch' => 'modifier',
         'destroy' => 'supprimer', 'delete' => 'supprimer',
         // « export » et « import » gardent leur nom : extraire une liste de
         // clients n'est pas la consulter, et une importation en masse n'est
@@ -416,7 +416,7 @@ class PermissionCatalog
     /** Ce droit laisse-t-il seulement consulter ? */
     public static function estLecture(string $permission): bool
     {
-        return !in_array($permission, self::ECRITURES, true);
+        return ! in_array($permission, self::ECRITURES, true);
     }
 
     /** @return list<string> droits qui écrivent */
@@ -466,12 +466,12 @@ class PermissionCatalog
         $segments = explode('.', $routeName);
 
         if (count($segments) === 1) {
-            return $segments[0] . '.voir';
+            return $segments[0].'.voir';
         }
 
         $action = array_pop($segments);
 
-        return implode('.', $segments) . '.' . (self::VERBES[$action] ?? $action);
+        return implode('.', $segments).'.'.(self::VERBES[$action] ?? $action);
     }
 
     /**
@@ -678,6 +678,9 @@ class PermissionCatalog
         'reception.pos.receipt',
         'reception.pos.sales.creer',
         'reception.pos.voir',
+
+        // Application financière & à-nouveaux de reprise (exclusivité Comptabilité / Finance)
+        'reprise.pieces.appliquer_financier',
     ];
 
     /**
@@ -734,6 +737,9 @@ class PermissionCatalog
         'reception.pos.receipt',
         'reception.pos.sales.creer',
         'reception.pos.voir',
+
+        // Application financière & à-nouveaux de reprise (exclusivité Comptabilité / Finance)
+        'reprise.pieces.appliquer_financier',
     ];
 
     /** Indique si un droit est strictement non dérogeable */
@@ -770,7 +776,7 @@ class PermissionCatalog
 
     /**
      * @return array<string, list<string>> droit => rôles qui le détiennent,
-     *         hiérarchie comprise
+     *                                     hiérarchie comprise
      */
     public static function all(): array
     {
@@ -807,8 +813,8 @@ class PermissionCatalog
             if (self::estDroitAdmin($droit)) {
                 $roles[] = RoleCatalog::ADMIN;
             } elseif (self::estLecture($droit)
-                && !in_array($droit, ['economat.control.voir', 'economat.control.variances.voir'], true)
-                && !str_starts_with($droit, 'reception.pos.')) {
+                && ! in_array($droit, ['economat.control.voir', 'economat.control.variances.voir'], true)
+                && ! str_starts_with($droit, 'reception.pos.')) {
                 $roles[] = RoleCatalog::ADMIN;
             }
 
@@ -828,10 +834,10 @@ class PermissionCatalog
             // Le support diagnostique : il consulte, sans extraire de fichier
             // ni écrire. Le terminal POS Réception et les justificatifs RH
             // confidentiels restent strictement protégés.
-            if (self::estLecture($droit) && !str_ends_with($droit, '.export')
-                && !str_starts_with($droit, 'reception.pos.')
-                && !str_starts_with($droit, 'rh.dossiers.pieces.')
-                && !str_starts_with($droit, 'reprise.justificatifs.')) {
+            if (self::estLecture($droit) && ! str_ends_with($droit, '.export')
+                && ! str_starts_with($droit, 'reception.pos.')
+                && ! str_starts_with($droit, 'rh.dossiers.pieces.')
+                && ! str_starts_with($droit, 'reprise.justificatifs.')) {
                 $roles[] = RoleCatalog::SUPPORT;
             }
 
@@ -849,8 +855,8 @@ class PermissionCatalog
             return true;
         }
 
-        if (!self::estLecture($droit)
-            || !in_array(explode('.', $droit)[0], self::AUDIT_QUALITE_SERVICES, true)) {
+        if (! self::estLecture($droit)
+            || ! in_array(explode('.', $droit)[0], self::AUDIT_QUALITE_SERVICES, true)) {
             return false;
         }
 
@@ -1490,7 +1496,7 @@ class PermissionCatalog
             // en plus le droit des données qu'elle montre (App\Editions).
             'editions.voir' => self::TOUT_LE_PERSONNEL,
             'editions.export' => self::TOUT_LE_PERSONNEL,
-            'editions.factures.voir' => ['accountant', 'finance_manager'],
+            'editions.factures.voir' => ['accountant', 'controller', 'finance_manager', 'manager'],
 
             // ── Planning des quarts ──
             // Chacun consulte ses quarts ; les chefs de service planifient

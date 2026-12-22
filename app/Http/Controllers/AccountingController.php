@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\PaginatesLists;
 use App\Models\Expense;
 use App\Services\AccountingService;
+use App\Services\LedgerPostingService;
+use App\Services\LedgerService;
+use App\Services\RevenueJournal;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,13 +22,11 @@ use Illuminate\View\View;
  */
 class AccountingController extends Controller
 {
-    use \App\Http\Controllers\Concerns\PaginatesLists;
+    use PaginatesLists;
 
     private const EXPENSE_METHODS = ['cash', 'bank_transfer', 'orange_money', 'mtn_momo', 'check', 'other'];
 
-    public function __construct(private readonly AccountingService $accounting)
-    {
-    }
+    public function __construct(private readonly AccountingService $accounting) {}
 
     /** Tableau de bord comptable. */
     public function index(Request $request): View
@@ -88,12 +90,12 @@ class AccountingController extends Controller
      * pas : les recettes vivaient dans quatre tables sans rien pour les
      * réunir, et aucune ne savait de quel point de vente elle venait.
      */
-    public function revenueJournal(Request $request, \App\Services\RevenueJournal $journal): View
+    public function revenueJournal(Request $request, RevenueJournal $journal): View
     {
-        $period = $this->period($request);
+        $period = $this->revenueJournalPeriod($request);
 
         return view('accounting.revenue-journal', [
-            'period'  => $period,
+            'period' => $period,
             'journal' => $journal->forPeriod($period['from'], $period['to']),
         ]);
     }
@@ -176,8 +178,8 @@ class AccountingController extends Controller
      */
     private function refusSiComptabilisee(Expense $expense, Request $request): ?RedirectResponse
     {
-        if (app(\App\Services\LedgerService::class)->findBySource($expense,
-            \App\Services\LedgerPostingService::SCHEMA_EXPENSE) === null) {
+        if (app(LedgerService::class)->findBySource($expense,
+            LedgerPostingService::SCHEMA_EXPENSE) === null) {
             return null;
         }
 
@@ -189,26 +191,26 @@ class AccountingController extends Controller
     private function validateExpense(Request $request): array
     {
         return $request->validate([
-            'occurred_at'    => ['required', 'date'],
-            'category'       => ['required', Rule::in(array_keys(Expense::CATEGORIES))],
-            'label'          => ['required', 'string', 'max:180'],
+            'occurred_at' => ['required', 'date'],
+            'category' => ['required', Rule::in(array_keys(Expense::CATEGORIES))],
+            'label' => ['required', 'string', 'max:180'],
             // Saisi en FCFA -> stocké en centimes
-            'amount'         => ['required', 'integer', 'min:1', 'max:2000000000'],
+            'amount' => ['required', 'integer', 'min:1', 'max:2000000000'],
             'payment_method' => ['nullable', Rule::in(self::EXPENSE_METHODS)],
-            'receipt'        => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp,pdf', 'max:4096'],
-            'notes'          => ['nullable', 'string', 'max:1000'],
+            'receipt' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp,pdf', 'max:4096'],
+            'notes' => ['nullable', 'string', 'max:1000'],
         ]);
     }
 
     private function expenseAttributes(Request $request, array $data, ?Expense $expense = null): array
     {
         $attributes = [
-            'occurred_at'    => Carbon::parse($data['occurred_at']),
-            'category'       => $data['category'],
-            'label'          => trim($data['label']),
-            'amount'         => (int) $data['amount'] * 100,
+            'occurred_at' => Carbon::parse($data['occurred_at']),
+            'category' => $data['category'],
+            'label' => trim($data['label']),
+            'amount' => (int) $data['amount'] * 100,
             'payment_method' => $data['payment_method'] ?? null,
-            'notes'          => $data['notes'] ?? null,
+            'notes' => $data['notes'] ?? null,
         ];
 
         if ($expense === null) {
@@ -246,7 +248,7 @@ class AccountingController extends Controller
                 return [
                     'from' => $from,
                     'to' => $to,
-                    'label' => $from->format('d/m/Y') . ' – ' . $to->format('d/m/Y'),
+                    'label' => $from->format('d/m/Y').' – '.$to->format('d/m/Y'),
                     'month' => null,
                 ];
             } catch (\Throwable) {
@@ -267,6 +269,100 @@ class AccountingController extends Controller
             'to' => $from->copy()->endOfMonth(),
             'label' => $from->locale('fr')->isoFormat('MMMM YYYY'),
             'month' => $monthStr,
+        ];
+    }
+
+    /**
+     * Filtre avancé pour le Journal des encaissements :
+     *   - day   (défaut : aujourd'hui)
+     *   - month (YYYY-MM)
+     *   - range (du ... au ...)
+     *   - year  (YYYY)
+     *
+     * @return array{mode:string, from:Carbon, to:Carbon, label:string, date:string, month:string, year:int, prev_query:?array, next_query:?array}
+     */
+    private function revenueJournalPeriod(Request $request): array
+    {
+        $mode = $request->input('mode');
+        if (! in_array($mode, ['day', 'month', 'range', 'year'], true)) {
+            if ($request->filled('from') || $request->filled('to')) {
+                $mode = 'range';
+            } elseif ($request->filled('month')) {
+                $mode = 'month';
+            } elseif ($request->filled('year')) {
+                $mode = 'year';
+            } else {
+                $mode = 'day';
+            }
+        }
+
+        $today = now();
+        $dateVal = $today->toDateString();
+        $monthVal = $today->format('Y-m');
+        $yearVal = (int) $today->year;
+        $prevQuery = null;
+        $nextQuery = null;
+
+        if ($mode === 'range') {
+            try {
+                $from = Carbon::parse((string) $request->input('from', $today->toDateString()))->startOfDay();
+            } catch (\Throwable) {
+                $from = $today->copy()->startOfDay();
+            }
+            try {
+                $to = Carbon::parse((string) $request->input('to', $from->toDateString()))->endOfDay();
+            } catch (\Throwable) {
+                $to = $from->copy()->endOfDay();
+            }
+            if ($to->lt($from)) {
+                [$from, $to] = [$to->copy()->startOfDay(), $from->copy()->endOfDay()];
+            }
+            $label = 'Du '.$from->format('d/m/Y').' au '.$to->format('d/m/Y');
+        } elseif ($mode === 'month') {
+            $monthVal = (string) $request->input('month', $monthVal);
+            try {
+                $from = Carbon::createFromFormat('Y-m', $monthVal)->startOfMonth();
+            } catch (\Throwable) {
+                $from = $today->copy()->startOfMonth();
+                $monthVal = $from->format('Y-m');
+            }
+            $to = $from->copy()->endOfMonth();
+            $label = $from->locale('fr')->isoFormat('MMMM YYYY');
+            $prevQuery = ['mode' => 'month', 'month' => $from->copy()->subMonth()->format('Y-m')];
+            $nextQuery = ['mode' => 'month', 'month' => $from->copy()->addMonth()->format('Y-m')];
+        } elseif ($mode === 'year') {
+            $yearRaw = (int) $request->input('year', $yearVal);
+            $yearVal = ($yearRaw >= 2000 && $yearRaw <= 2100) ? $yearRaw : (int) $today->year;
+            $from = Carbon::create($yearVal, 1, 1)->startOfDay();
+            $to = Carbon::create($yearVal, 12, 31)->endOfDay();
+            $label = 'Année '.$yearVal;
+            $prevQuery = ['mode' => 'year', 'year' => $yearVal - 1];
+            $nextQuery = ['mode' => 'year', 'year' => $yearVal + 1];
+        } else {
+            try {
+                $from = Carbon::parse((string) $request->input('date', $dateVal))->startOfDay();
+            } catch (\Throwable) {
+                $from = $today->copy()->startOfDay();
+            }
+            $to = $from->copy()->endOfDay();
+            $dateVal = $from->toDateString();
+            $label = $from->isToday()
+                ? 'Aujourd’hui ('.$from->format('d/m/Y').')'
+                : $from->locale('fr')->isoFormat('dddd D MMMM YYYY');
+            $prevQuery = ['mode' => 'day', 'date' => $from->copy()->subDay()->toDateString()];
+            $nextQuery = ['mode' => 'day', 'date' => $from->copy()->addDay()->toDateString()];
+        }
+
+        return [
+            'mode' => $mode,
+            'from' => $from,
+            'to' => $to,
+            'label' => $label,
+            'date' => $dateVal,
+            'month' => $monthVal,
+            'year' => $yearVal,
+            'prev_query' => $prevQuery,
+            'next_query' => $nextQuery,
         ];
     }
 }

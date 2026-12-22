@@ -25,6 +25,7 @@ use App\Services\FixedAssetRegister;
 use App\Services\LedgerPostingService;
 use App\Services\LedgerService;
 use App\Services\NightAuditService;
+use App\Services\PosInvoiceNumberService;
 use App\Services\TaxationService;
 use App\Support\TenantModules;
 use Carbon\CarbonImmutable;
@@ -342,15 +343,22 @@ class DemoBridgeController extends Controller
                 $invoiceDate = $today;
             }
             $year = $invoiceDate->year;
+            $hPrefix = app(PosInvoiceNumberService::class)->hebergementPrefix().$year.'-';
             if (! isset($nextSequencesByYear[$year])) {
-                $last = Invoice::withoutGlobalScopes()
-                    ->whereYear('invoice_date', $year)
-                    ->orderByDesc('id')
-                    ->first();
-                $nextSequencesByYear[$year] = $last ? ((int) substr($last->invoice_number, -6) + 1) : 1;
+                $existingNums = Invoice::withoutGlobalScopes()
+                    ->where('invoice_number', 'like', $hPrefix.'%')
+                    ->pluck('invoice_number');
+                $maxSeq = 0;
+                foreach ($existingNums as $num) {
+                    $suf = substr((string) $num, strlen($hPrefix));
+                    if (ctype_digit($suf)) {
+                        $maxSeq = max($maxSeq, (int) $suf);
+                    }
+                }
+                $nextSequencesByYear[$year] = $maxSeq + 1;
             }
 
-            $invoiceNumber = sprintf('F-%d-%06d', $year, $nextSequencesByYear[$year]);
+            $invoiceNumber = $hPrefix.str_pad((string) $nextSequencesByYear[$year], 4, '0', STR_PAD_LEFT);
             $nextSequencesByYear[$year]++;
 
             $nightlyRate = max(0, (int) round(((int) $booking->total_room_amount) / max(1, (int) $booking->total_nights)));

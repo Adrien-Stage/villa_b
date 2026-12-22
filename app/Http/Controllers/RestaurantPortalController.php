@@ -8,6 +8,7 @@ use App\Models\RestaurantCustomerOrderItem;
 use App\Models\RestaurantMenuCategory;
 use App\Models\RestaurantMenuItem;
 use App\Models\Tenant;
+use App\Services\PosInvoiceNumberService;
 use App\Services\RestaurantAssignmentService;
 use App\Services\RestaurantContext;
 use Illuminate\Http\RedirectResponse;
@@ -18,9 +19,7 @@ use Illuminate\View\View;
 
 class RestaurantPortalController extends Controller
 {
-    public function __construct(private readonly RestaurantAssignmentService $assignment)
-    {
-    }
+    public function __construct(private readonly RestaurantAssignmentService $assignment) {}
 
     public function menu(Request $request, Tenant $tenant): View
     {
@@ -75,7 +74,7 @@ class RestaurantPortalController extends Controller
         ]);
 
         $raw = json_decode($validated['items_json'], true);
-        if (!is_array($raw)) {
+        if (! is_array($raw)) {
             return back()->withErrors(['items' => 'Panier invalide.'])->withInput();
         }
 
@@ -149,6 +148,7 @@ class RestaurantPortalController extends Controller
             $order = RestaurantCustomerOrder::query()
                 ->withoutGlobalScopes()
                 ->create([
+                    'invoice_number' => app(PosInvoiceNumberService::class)->forRestaurant($restaurant),
                     'point_of_sale_id' => $restaurant?->id,
                     'source' => 'portal',
                     'created_by' => null,

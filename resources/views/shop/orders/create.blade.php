@@ -266,7 +266,8 @@
                         <select id="payment_method" name="payment_method" x-model="paymentMethod" required
                                 class="w-full rounded-xl border border-secondary/35 bg-white px-3 py-2.5 text-sm text-primary outline-none focus:border-primary">
                             <option value="cash">Espèces</option>
-                            <option value="mobile_money">Mobile Money</option>
+                            <option value="mtn_momo">MTN Money</option>
+                            <option value="orange_money">Orange Money</option>
                             <option value="card">Carte bancaire</option>
                             <option value="room_charge">Débiter sur chambre</option>
                             <option value="other">Autre</option>

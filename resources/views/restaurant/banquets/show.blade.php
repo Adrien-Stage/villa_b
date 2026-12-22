@@ -4,7 +4,7 @@
 
 @php
     $fcfa = fn ($c) => number_format(((int) $c) / 100, 0, ',', ' ') . ' FCFA';
-    $libellesModes = ['cash' => 'Espèces', 'mobile_money' => 'Mobile money', 'card' => 'Carte', 'transfer' => 'Virement', 'other' => 'Autre'];
+    $libellesModes = ['cash' => 'Espèces', 'mtn_momo' => 'MTN Money', 'orange_money' => 'Orange Money', 'mobile_money' => 'Mobile Money (historique)', 'card' => 'Carte', 'transfer' => 'Virement', 'other' => 'Autre'];
     $couleurs = ['devis' => 'bg-amber-50 text-amber-800', 'confirme' => 'bg-sky-50 text-sky-800', 'realise' => 'bg-violet-50 text-violet-800', 'solde' => 'bg-green-50 text-green-700', 'annule' => 'bg-gray-100 text-gray-500'];
     $couleursSource = [
         'sur_place' => 'bg-indigo-50 text-indigo-700 border-indigo-200',

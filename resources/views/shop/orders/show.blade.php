@@ -130,7 +130,9 @@
                         <p class="font-medium text-primary">
                             @switch($order->payment_method)
                                 @case('cash') Espèces @break
-                                @case('mobile_money') Mobile Money @break
+                                @case('mtn_momo') MTN Money @break
+                                @case('orange_money') Orange Money @break
+                                @case('mobile_money') Mobile Money (historique) @break
                                 @case('card') Carte bancaire @break
                                 @case('room_charge') Sur chambre @break
                                 @default Autre

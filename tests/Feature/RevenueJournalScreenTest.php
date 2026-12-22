@@ -7,7 +7,16 @@
  * point de vente restait invisible, donc inutile.
  */
 
+use App\Models\Booking;
+use App\Models\Customer;
+use App\Models\Invoice;
+use App\Models\Payment;
 use App\Models\PointOfSale;
+use App\Models\RestaurantBanquet;
+use App\Models\RestaurantBanquetPayment;
+use App\Models\Room;
+use App\Models\RoomType;
+use App\Models\ShopOrder;
 use App\Models\User;
 use App\Support\PointOfSaleCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -24,18 +33,18 @@ function encaisser(string $slug, int $montant, string $mode): void
 {
     DB::table('payments')->insert([
         'point_of_sale_id' => PointOfSale::where('slug', $slug)->value('id'),
-        'amount'           => $montant,
-        'method'           => $mode,
-        'reference'        => 'PAY-' . random_int(1, 999999),
-        'status'           => 'completed',
-        'currency'         => 'XAF',
-        'paid_at'          => now(),
-        'created_at'       => now(),
-        'updated_at'       => now(),
+        'amount' => $montant,
+        'method' => $mode,
+        'reference' => 'PAY-'.random_int(1, 999999),
+        'status' => 'completed',
+        'currency' => 'XAF',
+        'paid_at' => now(),
+        'created_at' => now(),
+        'updated_at' => now(),
     ]);
 }
 
-test("le comptable ouvre le journal et y lit la ventilation", function () {
+test('le comptable ouvre le journal et y lit la ventilation', function () {
     encaisser('hotel', 73_200_00, 'cash');
     encaisser('restaurant', 17_500_00, 'orange_money');
 
@@ -49,7 +58,7 @@ test("le comptable ouvre le journal et y lit la ventilation", function () {
         ->assertSee('90 700 FCFA');   // le total, en francs
 });
 
-test("les recettes sans point de vente sont signalées, pas tues", function () {
+test('les recettes sans point de vente sont signalées, pas tues', function () {
     DB::table('payments')->insert([
         'point_of_sale_id' => null, 'amount' => 9_000_00, 'method' => 'cash',
         'reference' => 'PAY-X', 'status' => 'completed', 'currency' => 'XAF',
@@ -69,17 +78,146 @@ test("une période sans mouvement le dit plutôt que d'afficher un tableau vide"
         ->assertSee('Aucun encaissement');
 });
 
-test("seuls les modes rencontrés font des colonnes", function () {
+test('seuls les modes rencontrés font des colonnes', function () {
     encaisser('hotel', 1_000_00, 'cash');
 
     $reponse = $this->actingAs(User::factory()->create(['role' => 'accountant']))
         ->get(route('accounting.revenue_journal'));
 
-    // Quinze colonnes vides ne se lisent pas.
-    $reponse->assertSee('Espèces')->assertDontSee('MTN Mobile Money');
+    // Colonnes fixes Espèces / MTN Money / Orange Money / Carte / Virement sans colonne Mobile Money globale.
+    $reponse->assertSee('Espèces')
+        ->assertSee('MTN Money')
+        ->assertSee('Orange Money')
+        ->assertDontSee('Mobile Money')
+        ->assertDontSee('Autre / Historique');
 });
 
-test("le contrôleur de gestion consulte le journal", function () {
+test('le filtre par date avancé supporte jour par défaut, jour précis, mois, période du/au et année', function () {
+    $hotelId = PointOfSale::where('slug', 'hotel')->value('id');
+    DB::table('payments')->insert([
+        [
+            'point_of_sale_id' => $hotelId, 'amount' => 10_000_00, 'method' => 'cash',
+            'reference' => 'PAY-TODAY', 'status' => 'completed', 'currency' => 'XAF',
+            'paid_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ],
+        [
+            'point_of_sale_id' => $hotelId, 'amount' => 25_000_00, 'method' => 'mtn_momo',
+            'reference' => 'PAY-YESTERDAY', 'status' => 'completed', 'currency' => 'XAF',
+            'paid_at' => now()->subDay(), 'created_at' => now()->subDay(), 'updated_at' => now()->subDay(),
+        ],
+        [
+            'point_of_sale_id' => $hotelId, 'amount' => 40_000_00, 'method' => 'orange_money',
+            'reference' => 'PAY-LAST-MONTH', 'status' => 'completed', 'currency' => 'XAF',
+            'paid_at' => now()->subMonthNoOverflow(), 'created_at' => now(), 'updated_at' => now(),
+        ],
+    ]);
+
+    $accountant = User::factory()->create(['role' => 'accountant']);
+
+    // Défaut : uniquement la date du jour
+    $this->actingAs($accountant)
+        ->get(route('accounting.revenue_journal'))
+        ->assertOk()
+        ->assertSee('10 000 FCFA')
+        ->assertDontSee('35 000 FCFA');
+
+    // Jour précis d'hier
+    $this->get(route('accounting.revenue_journal', ['mode' => 'day', 'date' => now()->subDay()->toDateString()]))
+        ->assertOk()
+        ->assertSee('25 000 FCFA');
+
+    // Période du...au... couvrant hier et aujourd'hui
+    $this->get(route('accounting.revenue_journal', [
+        'mode' => 'range',
+        'from' => now()->subDay()->toDateString(),
+        'to' => now()->toDateString(),
+    ]))
+        ->assertOk()
+        ->assertSee('35 000 FCFA');
+
+    // Année entière
+    $this->get(route('accounting.revenue_journal', ['mode' => 'year', 'year' => now()->year]))
+        ->assertOk()
+        ->assertSee(now()->subMonthNoOverflow()->year === now()->year ? '75 000 FCFA' : '35 000 FCFA');
+});
+
+test('chaque ligne affiche la référence facture cliquable, les banquets/buffets et gère les acomptes en attente', function () {
+    $hotel = PointOfSale::where('slug', 'hotel')->first();
+    $resto = PointOfSale::where('slug', 'restaurant')->first();
+    $btq = PointOfSale::where('slug', 'boutique')->first();
+    $user = User::factory()->create(['role' => 'accountant']);
+
+    $customer = Customer::create([
+        'first_name' => 'Paul', 'last_name' => 'Biya', 'phone' => '+237690000001',
+    ]);
+    $roomType = RoomType::create([
+        'name' => 'Standard', 'code' => 'STD', 'base_capacity' => 2, 'max_capacity' => 2, 'base_price' => 3000000,
+    ]);
+    $room = Room::create([
+        'room_type_id' => $roomType->id, 'number' => '202', 'floor' => 2, 'status' => 'available',
+    ]);
+    $bookingInvoiced = Booking::create([
+        'booking_number' => 'BKG-INV-1', 'customer_id' => $customer->id, 'room_id' => $room->id,
+        'check_in' => today(), 'check_out' => today()->addDay(), 'price_per_night' => 3000000,
+        'total_room_amount' => 3000000, 'total_nights' => 1, 'total_amount' => 3000000,
+        'paid_amount' => 3000000, 'balance_due' => 0, 'status' => 'completed',
+    ]);
+    $invoice = Invoice::create([
+        'booking_id' => $bookingInvoiced->id, 'customer_id' => $customer->id,
+        'invoice_number' => 'H-2026-0001', 'invoice_date' => today(),
+        'subtotal' => 3000000, 'tax_amount' => 0, 'tourist_tax_amount' => 0,
+        'total_amount' => 3000000, 'paid_amount' => 3000000, 'balance_due' => 0, 'status' => 'paid',
+    ]);
+    Payment::create([
+        'booking_id' => $bookingInvoiced->id, 'point_of_sale_id' => $hotel->id, 'invoice_id' => $invoice->id,
+        'customer_id' => $customer->id, 'amount' => 3000000, 'method' => 'mtn_momo',
+        'reference' => 'PAY-1', 'status' => 'completed', 'currency' => 'XAF', 'paid_at' => now(),
+    ]);
+
+    // Acompte avant check-out sans facture émise
+    $bookingPending = Booking::create([
+        'booking_number' => 'BKG-PEND-1', 'customer_id' => $customer->id, 'room_id' => $room->id,
+        'check_in' => today(), 'check_out' => today()->addDays(2), 'price_per_night' => 3000000,
+        'total_room_amount' => 6000000, 'total_nights' => 2, 'total_amount' => 6000000,
+        'paid_amount' => 1000000, 'balance_due' => 5000000, 'status' => 'confirmed',
+    ]);
+    Payment::create([
+        'booking_id' => $bookingPending->id, 'point_of_sale_id' => $hotel->id,
+        'customer_id' => $customer->id, 'amount' => 1000000, 'method' => 'orange_money',
+        'reference' => 'PAY-2', 'status' => 'completed', 'currency' => 'XAF', 'paid_at' => now(),
+    ]);
+
+    // Banquet + Boutique + Restaurant
+    $banquet = RestaurantBanquet::create([
+        'point_of_sale_id' => $resto->id, 'reference' => 'B-2026-0001', 'title' => 'Gala annuel',
+        'client_name' => 'Fondation Test', 'event_date' => today(), 'covers' => 50,
+        'price_per_cover' => 1000000, 'extras_amount' => 0, 'total_amount' => 50000000,
+        'status' => 'confirme', 'source' => 'sur_place', 'created_by' => $user->id,
+    ]);
+    RestaurantBanquetPayment::create([
+        'restaurant_banquet_id' => $banquet->id, 'reference' => 'BQT-PAY-2026-0001',
+        'kind' => 'acompte', 'amount' => 15000000, 'payment_method' => 'mtn_momo',
+        'paid_by' => $user->id, 'paid_at' => now(),
+    ]);
+    $shopOrder = ShopOrder::create([
+        'point_of_sale_id' => $btq->id, 'order_number' => 'BTQ-2026-0001', 'customer_name' => 'Alice Shop',
+        'total_items' => 1, 'subtotal' => 500000, 'tax_amount' => 0, 'total_amount' => 500000,
+        'payment_status' => 'paid', 'payment_method' => 'orange_money', 'paid_at' => now(), 'created_by' => $user->id,
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('accounting.revenue_journal'))
+        ->assertOk()
+        ->assertSee('H-2026-0001')
+        ->assertSee(route('editions.factures.show', ['type' => 'clients', 'invoice' => $invoice->id]))
+        ->assertSee('Acompte — en attente de facture')
+        ->assertSee('B-2026-0001')
+        ->assertSee(route('editions.factures.show', ['type' => 'clients', 'invoice' => 'bqt-'.$banquet->id]))
+        ->assertSee('BTQ-2026-0001')
+        ->assertSee(route('editions.factures.show', ['type' => 'clients', 'invoice' => 'shop-'.$shopOrder->id]));
+});
+
+test('le contrôleur de gestion consulte le journal', function () {
     encaisser('hotel', 1_000_00, 'cash');
 
     $this->actingAs(User::factory()->create(['role' => 'controller']))

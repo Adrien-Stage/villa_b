@@ -15,6 +15,7 @@ class ReceptionSale extends Model
 
     protected $fillable = [
         'tenant_id',
+        'point_of_sale_id',
         'sale_number',
         'user_id',
         'cash_register_session_id',
@@ -53,6 +54,11 @@ class ReceptionSale extends Model
         return $this->belongsTo(Tenant::class);
     }
 
+    public function pointOfSale(): BelongsTo
+    {
+        return $this->belongsTo(PointOfSale::class, 'point_of_sale_id');
+    }
+
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
@@ -80,22 +86,22 @@ class ReceptionSale extends Model
 
     public function formattedTotal(): string
     {
-        return number_format($this->total_amount / 100, 0, ',', ' ') . ' FCFA';
+        return number_format($this->total_amount / 100, 0, ',', ' ').' FCFA';
     }
 
     public function formattedSubtotal(): string
     {
-        return number_format($this->subtotal / 100, 0, ',', ' ') . ' FCFA';
+        return number_format($this->subtotal / 100, 0, ',', ' ').' FCFA';
     }
 
     public function formattedTax(): string
     {
-        return number_format($this->tax_amount / 100, 0, ',', ' ') . ' FCFA';
+        return number_format($this->tax_amount / 100, 0, ',', ' ').' FCFA';
     }
 
     public function paymentMethodLabel(): string
     {
-        return match($this->payment_method) {
+        return match ($this->payment_method) {
             'cash' => 'Espèces',
             'card' => 'Carte bancaire',
             'mobile_money' => 'Mobile Money',
@@ -108,7 +114,7 @@ class ReceptionSale extends Model
 
     public function paymentStatusLabel(): string
     {
-        return match($this->payment_status) {
+        return match ($this->payment_status) {
             'paid' => 'Payé',
             'charged_to_room' => 'Sur Folio (Chambre)',
             'refunded' => 'Remboursé',

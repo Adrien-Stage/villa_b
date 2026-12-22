@@ -10,6 +10,7 @@ use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\MinibarArticle;
 use App\Models\MinibarCheck;
+use App\Models\MinibarCheckLine;
 use App\Models\MinibarMovement;
 use App\Models\MinibarRestock;
 use App\Models\MinibarStandard;
@@ -19,6 +20,7 @@ use App\Models\RoomType;
 use App\Models\ServiceStore;
 use App\Models\ServiceStoreMovement;
 use App\Models\ServiceStoreStock;
+use App\Models\StockItem;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Notifications\MinibarCheckRecorded;
@@ -45,8 +47,7 @@ class MinibarService
     public function __construct(
         private readonly ServiceStoreService $depots,
         private readonly Notifier $notifier,
-    ) {
-    }
+    ) {}
 
     // ── Réglages ─────────────────────────────────────────────────────────────
 
@@ -68,13 +69,13 @@ class MinibarService
         $articles = MinibarArticle::query()->with('item')->ordered()->get();
 
         return [
-            'articles'       => $articles,
-            'depot'          => self::depot(),
-            'depots'         => ServiceStore::query()->active()->orderBy('name')->get(),
-            'types'          => RoomType::query()->orderBy('name')->get(),
-            'standards'      => MinibarStandard::query()->get()->groupBy('room_type_id')
+            'articles' => $articles,
+            'depot' => self::depot(),
+            'depots' => ServiceStore::query()->active()->orderBy('name')->get(),
+            'types' => RoomType::query()->orderBy('name')->get(),
+            'standards' => MinibarStandard::query()->get()->groupBy('room_type_id')
                 ->map(fn ($lignes) => $lignes->pluck('quantity', 'minibar_article_id')),
-            'articlesLibres' => \App\Models\StockItem::query()->where('is_active', true)
+            'articlesLibres' => StockItem::query()->where('is_active', true)
                 ->whereNotIn('id', $articles->pluck('stock_item_id'))
                 ->orderBy('name')->get(['id', 'name', 'unit']),
         ];
@@ -178,11 +179,11 @@ class MinibarService
         $propres = [];
 
         foreach ($quantites as $articleId => $quantite) {
-            if (!in_array((int) $articleId, $articles, true)) {
+            if (! in_array((int) $articleId, $articles, true)) {
                 continue;
             }
             $valeur = $quantite === null || $quantite === '' ? 0 : $quantite;
-            if (!is_numeric($valeur) || (int) $valeur != $valeur || (int) $valeur < 0 || (int) $valeur > 99) {
+            if (! is_numeric($valeur) || (int) $valeur != $valeur || (int) $valeur < 0 || (int) $valeur > 99) {
                 throw new \InvalidArgumentException('Chaque quantité de la dotation est un nombre entier de 0 à 99.');
             }
             $propres[(int) $articleId] = (int) $valeur;
@@ -258,7 +259,7 @@ class MinibarService
                         "Indiquez la consommation de chaque article, 0 si rien n'a été pris : « {$ligne->article->name} » manque."
                     );
                 }
-                if (!is_numeric($saisie) || (int) $saisie != $saisie || (int) $saisie < 0) {
+                if (! is_numeric($saisie) || (int) $saisie != $saisie || (int) $saisie < 0) {
                     throw new \InvalidArgumentException(
                         "« {$ligne->article->name} » : la consommation est un nombre entier.");
                 }
@@ -299,23 +300,23 @@ class MinibarService
             }
 
             $billing = match (true) {
-                $total === 0                                    => MinibarCheck::BILLING_AUCUNE,
+                $total === 0 => MinibarCheck::BILLING_AUCUNE,
                 $occasion === MinibarCheck::OCCASION_APRES_DEPART => MinibarCheck::BILLING_A_FACTURER,
-                default                                         => MinibarCheck::BILLING_FOLIO,
+                default => MinibarCheck::BILLING_FOLIO,
             };
 
             $assignment = $room->activeHousekeepingAssignment;
 
             $releve = MinibarCheck::create([
-                'room_id'                    => $room->id,
-                'booking_id'                 => $booking?->id,
+                'room_id' => $room->id,
+                'booking_id' => $booking?->id,
                 'housekeeping_assignment_id' => $assignment?->id,
-                'occasion'                   => $occasion,
-                'billing'                    => $billing,
-                'total_amount'               => $total,
-                'user_id'                    => Auth::id(),
-                'checked_at'                 => now(),
-                'notes'                      => $notes !== null && trim($notes) !== '' ? mb_substr(trim($notes), 0,
+                'occasion' => $occasion,
+                'billing' => $billing,
+                'total_amount' => $total,
+                'user_id' => Auth::id(),
+                'checked_at' => now(),
+                'notes' => $notes !== null && trim($notes) !== '' ? mb_substr(trim($notes), 0,
                     500) : null,
             ]);
 
@@ -328,48 +329,48 @@ class MinibarService
                     $ligne->update(['quantity' => $ligne->quantity - $consomme]);
 
                     MinibarMovement::create([
-                        'room_id'            => $room->id,
+                        'room_id' => $room->id,
                         'minibar_article_id' => $article->id,
-                        'stock_item_id'      => $article->stock_item_id,
-                        'type'               => MinibarMovement::TYPE_CONSUMPTION,
-                        'quantity'           => -$consomme,
-                        'quantity_after'     => $ligne->quantity,
-                        'unit_cost'          => $ligne->unit_cost,
-                        'stock_account'      => $article->item?->stockAccount(),
-                        'source_type'        => MinibarMovement::SOURCE_CHECK,
-                        'source_id'          => $releve->id,
-                        'booking_id'         => $booking?->id,
-                        'user_id'            => Auth::id(),
-                        'occurred_at'        => now(),
+                        'stock_item_id' => $article->stock_item_id,
+                        'type' => MinibarMovement::TYPE_CONSUMPTION,
+                        'quantity' => -$consomme,
+                        'quantity_after' => $ligne->quantity,
+                        'unit_cost' => $ligne->unit_cost,
+                        'stock_account' => $article->item?->stockAccount(),
+                        'source_type' => MinibarMovement::SOURCE_CHECK,
+                        'source_id' => $releve->id,
+                        'booking_id' => $booking?->id,
+                        'user_id' => Auth::id(),
+                        'occurred_at' => now(),
                     ]);
 
                     if ($billing === MinibarCheck::BILLING_FOLIO) {
                         $folioId = FolioItem::create([
-                            'booking_id'       => $booking->id,
-                            'customer_id'      => $booking->customer_id,
-                            'type'             => FolioItem::TYPE_MINIBAR,
-                            'description'      => "Mini-bar — {$article->name}",
-                            'quantity'         => $consomme,
-                            'unit_price'       => (int) $article->price,
-                            'total_price'      => $consomme * (int) $article->price,
+                            'booking_id' => $booking->id,
+                            'customer_id' => $booking->customer_id,
+                            'type' => FolioItem::TYPE_MINIBAR,
+                            'description' => "Mini-bar — {$article->name}",
+                            'quantity' => $consomme,
+                            'unit_price' => (int) $article->price,
+                            'total_price' => $consomme * (int) $article->price,
                             'is_complimentary' => false,
-                            'earns_points'     => true,
-                            'recorded_by'      => Auth::id(),
-                            'occurred_at'      => now(),
-                            'notes'            => "Relevé du mini-bar n° {$releve->id}",
+                            'earns_points' => true,
+                            'recorded_by' => Auth::id(),
+                            'occurred_at' => now(),
+                            'notes' => "Relevé du mini-bar n° {$releve->id}",
                         ])->id;
                     }
                 }
 
                 $releve->lines()->create([
                     'minibar_article_id' => $article->id,
-                    'label'              => $article->name,
-                    'quantity_before'    => $ligne->quantity + $consomme,
-                    'consumed'           => $consomme,
-                    'unit_price'         => (int) $article->price,
-                    'total_price'        => $consomme * (int) $article->price,
-                    'unit_cost'          => $ligne->unit_cost,
-                    'folio_item_id'      => $folioId,
+                    'label' => $article->name,
+                    'quantity_before' => $ligne->quantity + $consomme,
+                    'consumed' => $consomme,
+                    'unit_price' => (int) $article->price,
+                    'total_price' => $consomme * (int) $article->price,
+                    'unit_cost' => $ligne->unit_cost,
+                    'folio_item_id' => $folioId,
                 ]);
             }
 
@@ -391,8 +392,8 @@ class MinibarService
 
             $releve->load('lines');
             HousekeepingLog::noter($room, HousekeepingLog::MINIBAR_CHECKED,
-                $releve->occasionLabel() . ' — ' . $releve->resume()
-                    . ($total > 0 ? ' — ' . number_format($total / 100, 0, ',', ' ') . ' F' : ''),
+                $releve->occasionLabel().' — '.$releve->resume()
+                    .($total > 0 ? ' — '.number_format($total / 100, 0, ',', ' ').' F' : ''),
                 $assignment, $booking?->id);
 
             return $releve;
@@ -422,33 +423,33 @@ class MinibarService
         $decomposition = app(TaxationService::class)->breakdown($releve->total_amount);
 
         $facture = Invoice::create([
-            'kind'           => Invoice::KIND_COMPLEMENTAIRE,
-            'booking_id'     => $booking->id,
-            'customer_id'    => $booking->customer_id,
-            'invoice_number' => Invoice::prochainNumero(),
-            'invoice_date'   => now(),
-            'subtotal'       => $decomposition->ht,
-            'tax_amount'     => $decomposition->vat,
-            'total_amount'   => $releve->total_amount,
-            'paid_amount'    => 0,
-            'balance_due'    => $releve->total_amount,
-            'status'         => 'sent',
-            'legal_notes'    => 'République du Cameroun',
+            'kind' => Invoice::KIND_COMPLEMENTAIRE,
+            'booking_id' => $booking->id,
+            'customer_id' => $booking->customer_id,
+            'invoice_number' => Invoice::prochainNumero(Invoice::KIND_COMPLEMENTAIRE),
+            'invoice_date' => now(),
+            'subtotal' => $decomposition->ht,
+            'tax_amount' => $decomposition->vat,
+            'total_amount' => $releve->total_amount,
+            'paid_amount' => 0,
+            'balance_due' => $releve->total_amount,
+            'status' => 'sent',
+            'legal_notes' => 'République du Cameroun',
             'internal_notes' => "Consommations du mini-bar relevées après le départ (relevé n° {$releve->id}, séjour {$booking->booking_number}).",
         ]);
 
         foreach ($releve->lines->where('consumed', '>', 0) as $ligne) {
             InvoiceItem::create([
-                'invoice_id'  => $facture->id,
+                'invoice_id' => $facture->id,
                 'description' => "Mini-bar — {$ligne->label}",
-                'quantity'    => $ligne->consumed,
-                'unit_price'  => $ligne->unit_price,
+                'quantity' => $ligne->consumed,
+                'unit_price' => $ligne->unit_price,
                 'total_price' => $ligne->total_price,
-                'tax_rate'    => 0.0,
-                'tax_amount'  => 0,
-                'category'    => FolioItem::TYPE_MINIBAR,
-                'source_type' => \App\Models\MinibarCheckLine::class,
-                'source_id'   => $ligne->id,
+                'tax_rate' => 0.0,
+                'tax_amount' => 0,
+                'category' => FolioItem::TYPE_MINIBAR,
+                'source_type' => MinibarCheckLine::class,
+                'source_id' => $ligne->id,
             ]);
         }
 
@@ -475,7 +476,7 @@ class MinibarService
         if ($booking->status !== BookingStatus::CHECKED_IN) {
             throw new \RuntimeException('Le contrôle du mini-bar se demande pendant le séjour, avant le départ.');
         }
-        if ($booking->room === null || !$booking->room->aUnMiniBar()) {
+        if ($booking->room === null || ! $booking->room->aUnMiniBar()) {
             throw new \RuntimeException("La chambre {$booking->room?->number} n'a pas de mini-bar.");
         }
         if ($booking->minibar_check_requested_at !== null) {
@@ -489,7 +490,7 @@ class MinibarService
             ]);
             HousekeepingLog::noter($booking->room, HousekeepingLog::MINIBAR_REQUESTED,
                 'Départ du client — demandé par la réception', $booking->room->latestHousekeepingAssignment,
-                    $booking->id);
+                $booking->id);
         });
 
         // L'équipe de la chambre, les gouvernantes et le responsable.
@@ -515,7 +516,7 @@ class MinibarService
     public function auDepart(Booking $booking): void
     {
         $room = $booking->room;
-        if ($room === null || !$room->aUnMiniBar() || self::releveDeDepart($booking) !== null) {
+        if ($room === null || ! $room->aUnMiniBar() || self::releveDeDepart($booking) !== null) {
             return;
         }
 
@@ -546,7 +547,7 @@ class MinibarService
             $room->setRelation('minibarLines', $lignes);
 
             $sejour = self::sejourEnCours($room);
-            if ($sejour !== null && !$room->miniBarVide()) {
+            if ($sejour !== null && ! $room->miniBarVide()) {
                 throw new \RuntimeException(
                     "Séjour en cours : le mini-bar de la chambre {$room->number} ne se recharge que lorsque le client l'a vidé."
                 );
@@ -564,13 +565,13 @@ class MinibarService
             };
 
             $recharge = MinibarRestock::create([
-                'room_id'          => $room->id,
+                'room_id' => $room->id,
                 'service_store_id' => $depot->id,
-                'booking_id'       => $sejour?->id,
-                'reason'           => $raison,
-                'total_cost'       => 0,
-                'user_id'          => Auth::id(),
-                'restocked_at'     => now(),
+                'booking_id' => $sejour?->id,
+                'reason' => $raison,
+                'total_cost' => 0,
+                'user_id' => Auth::id(),
+                'restocked_at' => now(),
             ]);
 
             $mis = [];
@@ -587,7 +588,7 @@ class MinibarService
                 $pris = min($besoin, $disponible);
 
                 if ($pris < $besoin) {
-                    $manquants[] = ($besoin - $pris) . ' × ' . $article->name;
+                    $manquants[] = ($besoin - $pris).' × '.$article->name;
                 }
                 if ($pris <= 0) {
                     continue;
@@ -599,24 +600,24 @@ class MinibarService
                 $avant = $ligne->quantity;
                 $apres = $avant + $pris;
                 $ligne->update([
-                    'quantity'  => $apres,
+                    'quantity' => $apres,
                     'unit_cost' => (int) round(($avant * $ligne->unit_cost + $pris * $sortie->unit_cost) / $apres),
                 ]);
 
                 MinibarMovement::create([
-                    'room_id'            => $room->id,
+                    'room_id' => $room->id,
                     'minibar_article_id' => $article->id,
-                    'stock_item_id'      => $article->stock_item_id,
-                    'type'               => MinibarMovement::TYPE_RESTOCK,
-                    'quantity'           => $pris,
-                    'quantity_after'     => $apres,
-                    'unit_cost'          => (int) $sortie->unit_cost,
-                    'stock_account'      => $article->item?->stockAccount(),
-                    'source_type'        => MinibarMovement::SOURCE_RESTOCK,
-                    'source_id'          => $recharge->id,
-                    'booking_id'         => $sejour?->id,
-                    'user_id'            => Auth::id(),
-                    'occurred_at'        => now(),
+                    'stock_item_id' => $article->stock_item_id,
+                    'type' => MinibarMovement::TYPE_RESTOCK,
+                    'quantity' => $pris,
+                    'quantity_after' => $apres,
+                    'unit_cost' => (int) $sortie->unit_cost,
+                    'stock_account' => $article->item?->stockAccount(),
+                    'source_type' => MinibarMovement::SOURCE_RESTOCK,
+                    'source_id' => $recharge->id,
+                    'booking_id' => $sejour?->id,
+                    'user_id' => Auth::id(),
+                    'occurred_at' => now(),
                 ]);
 
                 $total += $pris * (int) $sortie->unit_cost;
@@ -625,14 +626,14 @@ class MinibarService
 
             if ($mis === []) {
                 throw new \RuntimeException("Le dépôt {$depot->name} n'a aucun des articles qui manquent : "
-                    . implode(', ', $manquants) . '.');
+                    .implode(', ', $manquants).'.');
             }
 
             $recharge->update(['total_cost' => $total]);
 
             HousekeepingLog::noter($room, HousekeepingLog::MINIBAR_RESTOCKED,
-                $recharge->reasonLabel() . ' — ' . implode(', ', $mis)
-                    . ($manquants !== [] ? ' — manque au dépôt : ' . implode(', ', $manquants) : ''),
+                $recharge->reasonLabel().' — '.implode(', ', $mis)
+                    .($manquants !== [] ? ' — manque au dépôt : '.implode(', ', $manquants) : ''),
                 $room->latestHousekeepingAssignment, $sejour?->id);
 
             return [$recharge, $manquants];
@@ -687,23 +688,23 @@ class MinibarService
 
             $sejour = self::sejourEnCours($room);
             $bookingId = $sejour?->id ?? $room->minibar_due_booking_id;
-            $notesFinales = trim($motif . ($remarques ? ' — ' . $remarques : ''));
+            $notesFinales = trim($motif.($remarques ? ' — '.$remarques : ''));
 
             $mouvement = MinibarMovement::create([
-                'room_id'            => $room->id,
+                'room_id' => $room->id,
                 'minibar_article_id' => $article->id,
-                'stock_item_id'      => $article->stock_item_id,
-                'type'               => MinibarMovement::TYPE_DEFECTIVE,
-                'quantity'           => -$quantite,
-                'quantity_after'     => $nouvelleQuantite,
-                'unit_cost'          => $ligne->unit_cost,
-                'stock_account'      => $article->item?->stockAccount(),
-                'source_type'        => MinibarMovement::SOURCE_DEFECTIVE,
-                'source_id'          => null,
-                'booking_id'         => $bookingId,
-                'user_id'            => $userId,
-                'notes'              => $notesFinales,
-                'occurred_at'        => now(),
+                'stock_item_id' => $article->stock_item_id,
+                'type' => MinibarMovement::TYPE_DEFECTIVE,
+                'quantity' => -$quantite,
+                'quantity_after' => $nouvelleQuantite,
+                'unit_cost' => $ligne->unit_cost,
+                'stock_account' => $article->item?->stockAccount(),
+                'source_type' => MinibarMovement::SOURCE_DEFECTIVE,
+                'source_id' => null,
+                'booking_id' => $bookingId,
+                'user_id' => $userId,
+                'notes' => $notesFinales,
+                'occurred_at' => now(),
             ]);
 
             $assignment = $room->activeHousekeepingAssignment ?? $room->latestHousekeepingAssignment;

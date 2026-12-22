@@ -326,3 +326,39 @@ test('Historique masque les boutons de caisse et un comptage en attente bloque v
         ->post(route('logout'))
         ->assertSessionMissing('confirm_logout_caisse_open');
 });
+
+test('la vente boutique accepte mtn_momo et orange_money, refuse mobile_money générique et numérote en BTQ-AAAA-NNNN', function () {
+    $cashier = createShopUser('shop_cashier');
+    openShopCashRegister($cashier);
+    $article = createShopArticle(['name' => 'Étole', 'sku' => 'ART-000301', 'price' => 400000, 'stock_quantity' => 5]);
+    $year = now()->year;
+
+    $this->actingAs($cashier)
+        ->from(route('shop.orders.create'))
+        ->post(route('shop.orders.store'), [
+            'payment_method' => 'mobile_money',
+            'encaisser' => 1,
+            'items' => [['product_id' => $article->id, 'quantity' => 1]],
+        ])
+        ->assertRedirect(route('shop.orders.create'))
+        ->assertSessionHasErrors('payment_method');
+
+    $this->actingAs($cashier)
+        ->post(route('shop.orders.store'), [
+            'payment_method' => 'mtn_momo',
+            'encaisser' => 1,
+            'items' => [['product_id' => $article->id, 'quantity' => 1]],
+        ])
+        ->assertRedirect();
+
+    $this->actingAs($cashier)
+        ->post(route('shop.orders.store'), [
+            'payment_method' => 'orange_money',
+            'encaisser' => 1,
+            'items' => [['product_id' => $article->id, 'quantity' => 1]],
+        ])
+        ->assertRedirect();
+
+    expect(ShopOrder::orderBy('id')->pluck('order_number')->all())
+        ->toBe(["BTQ-{$year}-0001", "BTQ-{$year}-0002"]);
+});
