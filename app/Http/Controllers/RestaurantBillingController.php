@@ -2,12 +2,16 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\RestaurantCustomerOrder;
-use App\Models\Booking;
 use App\Enums\BookingStatus;
+use App\Models\AuditLog;
+use App\Models\Booking;
+use App\Models\CashRegisterSession;
 use App\Models\FolioItem;
+use App\Models\PointOfSale;
+use App\Models\RestaurantCustomerOrder;
 use App\Services\CashRegisterCircuit;
 use App\Services\CheckOutService;
+use App\Services\PosInvoiceNumberService;
 use App\Services\RestaurantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,7 +22,7 @@ use Illuminate\View\View;
 
 class RestaurantBillingController extends Controller
 {
-    private const PAYMENT_METHODS = ['cash', 'mobile_money', 'card', 'room_charge', 'other'];
+    private const PAYMENT_METHODS = ['cash', 'mtn_momo', 'orange_money', 'card', 'room_charge', 'other'];
 
     public function index(Request $request, RestaurantContext $contexte): View
     {
@@ -102,11 +106,11 @@ class RestaurantBillingController extends Controller
             return $refus;
         }
 
-        \App\Models\AuditLog::record(
+        AuditLog::record(
             Auth::id(),
             'sensitive_action',
-            "Paiement de " . number_format($order->total_amount / 100, 0, ',', ' ')
-                . " FCFA enregistré pour la commande restaurant #{$order->id} (Méthode: {$method})",
+            'Paiement de '.number_format($order->total_amount / 100, 0, ',', ' ')
+                ." FCFA enregistré pour la commande restaurant #{$order->id} (Méthode: {$method})",
             'restaurant',
             ['order_id' => $order->id, 'amount' => $order->total_amount, 'method' => $method]
         );
@@ -131,7 +135,11 @@ class RestaurantBillingController extends Controller
             return back()->withErrors(['cash_register' => 'Cette note appartient à un autre restaurant : elle s\'encaisse à la caisse de ce restaurant.']);
         }
 
+        $posId = $order->point_of_sale_id ?? $session->point_of_sale_id;
+        $posModel = $posId ? PointOfSale::find($posId) : null;
+
         $order->update([
+            'invoice_number' => $order->invoice_number ?: app(PosInvoiceNumberService::class)->forRestaurant($posModel),
             'payment_status' => 'paid',
             'payment_method' => $method,
             'amount_paid' => (int) $order->total_amount,
@@ -139,7 +147,7 @@ class RestaurantBillingController extends Controller
             'paid_by' => Auth::id(),
             'cash_register_session_id' => $session->id,
             // La note se rattache au restaurant de la caisse qui l'encaisse.
-            'point_of_sale_id' => $order->point_of_sale_id ?? $session->point_of_sale_id,
+            'point_of_sale_id' => $posId,
         ]);
 
         return null;
@@ -157,13 +165,13 @@ class RestaurantBillingController extends Controller
             ->with('customer')
             ->first();
 
-        if (!$booking) {
+        if (! $booking) {
             return back()->withErrors(['booking_id' => 'Resident invalide (le sejour doit etre en cours).']);
         }
 
         DB::transaction(function () use ($order, $booking) {
             // Idempotence: ne pas recreer 2 fois la ligne folio.
-            if (!$order->folio_item_id) {
+            if (! $order->folio_item_id) {
                 $folio = FolioItem::create([
                     'booking_id' => $booking->id,
                     'customer_id' => $booking->customer_id,
@@ -205,7 +213,7 @@ class RestaurantBillingController extends Controller
         // qui l'a reçu : seulement dans sa propre caisse, et tant qu'elle n'est
         // pas comptée. Après, c'est un écart à expliquer, pas une ligne à effacer.
         if ($order->cash_register_session_id) {
-            $caisse = \App\Models\CashRegisterSession::find($order->cash_register_session_id);
+            $caisse = CashRegisterSession::find($order->cash_register_session_id);
 
             if ($caisse && ($caisse->user_id !== Auth::id() || $caisse->status !== 'open' || $caisse
                 ->closed_at !== null)) {

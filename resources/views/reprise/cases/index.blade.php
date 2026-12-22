@@ -38,6 +38,21 @@
 
 @include('reprise.partials.flash')
 
+@if(auth()->user()?->isAdmin() && ! app(\App\Services\PermissionResolver::class)->allows(auth()->user(), 'reprise.dossiers.creer'))
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900">
+        <div>
+            <p class="font-semibold">Mode consultation (Administrateur)</p>
+            <p class="mt-0.5 text-amber-800/90">
+                La création de dossier, la saisie et l'import de reprise sont réservés aux rôles métiers (Manager, Responsable financier, Comptable, Chefs de service) ou à l'administrateur sous <strong>Intervention</strong> déclarée (périmètre « Reprise des données »).
+            </p>
+        </div>
+        <a href="{{ route('interventions.index') }}"
+           class="shrink-0 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100">
+            Déclarer une intervention
+        </a>
+    </div>
+@endif
+
 <div class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
     <div class="rounded-xl border border-secondary/15 bg-white p-3.5 text-center shadow-sm">
         <p class="font-heading text-2xl font-semibold text-primary">{{ $stats['total'] }}</p>

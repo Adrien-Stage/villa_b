@@ -14,6 +14,7 @@ class ShopOrder extends Model
     protected $table = 'shop_orders';
 
     protected $fillable = [
+        'point_of_sale_id',
         'order_number',
         'booking_id',
         'folio_item_id',
@@ -45,6 +46,11 @@ class ShopOrder extends Model
     public function cashRegisterSession(): BelongsTo
     {
         return $this->belongsTo(CashRegisterSession::class, 'cash_register_session_id');
+    }
+
+    public function pointOfSale(): BelongsTo
+    {
+        return $this->belongsTo(PointOfSale::class, 'point_of_sale_id');
     }
 
     public function items(): HasMany

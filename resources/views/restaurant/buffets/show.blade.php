@@ -4,7 +4,7 @@
 
 @php
     $fcfa = fn ($c) => number_format(((int) $c) / 100, 0, ',', ' ') . ' FCFA';
-    $libellesModes = ['cash' => 'Espèces', 'mobile_money' => 'Mobile money', 'card' => 'Carte', 'room_charge' => 'Sur le séjour', 'other' => 'Autre'];
+    $libellesModes = ['cash' => 'Espèces', 'mtn_momo' => 'MTN Money', 'orange_money' => 'Orange Money', 'mobile_money' => 'Mobile Money (historique)', 'card' => 'Carte', 'room_charge' => 'Sur le séjour', 'other' => 'Autre'];
 @endphp
 
 @section('content')

@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Notifications\BanquetNotification;
 use App\Services\CashRegisterCircuit;
 use App\Services\Notifier;
+use App\Services\PosInvoiceNumberService;
 use App\Services\RestaurantContext;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -41,7 +42,7 @@ use Illuminate\View\View;
  */
 class RestaurantBanquetController extends Controller
 {
-    private const PAYMENT_METHODS = ['cash', 'mobile_money', 'card', 'transfer', 'other'];
+    private const PAYMENT_METHODS = ['cash', 'mtn_momo', 'orange_money', 'card', 'transfer', 'other'];
 
     public function __construct(
         private readonly RestaurantContext $contexte,
@@ -73,7 +74,7 @@ class RestaurantBanquetController extends Controller
 
         $search = trim((string) $request->query('search', ''));
         if ($search !== '') {
-            $motif = '%' . mb_strtolower($search, 'UTF-8') . '%';
+            $motif = '%'.mb_strtolower($search, 'UTF-8').'%';
             $requete->where(function (Builder $q) use ($motif) {
                 $q->whereRaw('LOWER(reference) LIKE ?', [$motif])
                     ->orWhereRaw('LOWER(title) LIKE ?', [$motif])
@@ -324,9 +325,9 @@ class RestaurantBanquetController extends Controller
 
         AuditLog::record($user?->id, 'banquet_status', "Banquet {$banquet->reference} : {$banquet->libelleStatut()}",
             'restaurant', [
-            'banquet_id' => $banquet->id,
-            'status' => $banquet->status,
-        ]);
+                'banquet_id' => $banquet->id,
+                'status' => $banquet->status,
+            ]);
 
         if ($user && $user->exerce(['reception']) && ($activeSession = $this->circuit->receptionActivePour($user))) {
             $this->circuit->enregistrerInterventionTiers(
@@ -436,9 +437,9 @@ class RestaurantBanquetController extends Controller
 
             AuditLog::record($user?->id, 'banquet_status',
                 "Banquet {$banquet->reference} : Confirmé suite à l'encaissement de l'acompte", 'restaurant', [
-                'banquet_id' => $banquet->id,
-                'status' => RestaurantBanquet::CONFIRME,
-            ]);
+                    'banquet_id' => $banquet->id,
+                    'status' => RestaurantBanquet::CONFIRME,
+                ]);
         }
 
         if ($session->module === 'reception' && $user) {
@@ -565,7 +566,7 @@ class RestaurantBanquetController extends Controller
 
         if ($customer) {
             if ($clientName === '') {
-                $clientName = trim($customer->first_name . ' ' . $customer->last_name);
+                $clientName = trim($customer->first_name.' '.$customer->last_name);
             }
             $clientPhone ??= $customer->phone;
             $clientEmail ??= $customer->email;
@@ -590,7 +591,7 @@ class RestaurantBanquetController extends Controller
                 ]);
                 $customerId = $customer->id;
                 if ($clientName === '') {
-                    $clientName = trim($customer->first_name . ' ' . $customer->last_name);
+                    $clientName = trim($customer->first_name.' '.$customer->last_name);
                 }
             }
         }
@@ -987,19 +988,10 @@ class RestaurantBanquetController extends Controller
         );
     }
 
-    /** BQT-2026-001 : une série par année. */
+    /** B-2026-0001 : une série annuelle préfixée Banquet. */
     private function reference(): string
     {
-        $annee = now()->year;
-        $prefixe = "BQT-{$annee}-";
-        $n = RestaurantBanquet::query()->where('reference', 'like', $prefixe.'%')->count() + 1;
-
-        while (RestaurantBanquet::query()->where('reference', $prefixe.str_pad((string) $n, 3, '0', STR_PAD_LEFT))
-            ->exists()) {
-            $n++;
-        }
-
-        return $prefixe.str_pad((string) $n, 3, '0', STR_PAD_LEFT);
+        return app(PosInvoiceNumberService::class)->forBanquet();
     }
 
     /** BQT-PAY-2026-0001 : référence unique de reçu de règlement banquet. */

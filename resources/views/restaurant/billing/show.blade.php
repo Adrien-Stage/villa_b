@@ -132,8 +132,18 @@
                         class="w-full px-3 py-2 text-sm border border-secondary/25 rounded-lg bg-white text-primary
                             outline-none focus:border-secondary">
                         <option value="">Choisir...</option>
+                        @php
+                            $methodLabels = [
+                                'cash' => 'Espèces',
+                                'mtn_momo' => 'MTN Money',
+                                'orange_money' => 'Orange Money',
+                                'card' => 'Carte bancaire',
+                                'room_charge' => 'Débiter sur chambre',
+                                'other' => 'Autre',
+                            ];
+                        @endphp
                         @foreach($paymentMethods as $method)
-                            <option value="{{ $method }}">{{ strtoupper(str_replace('_',' ', $method)) }}</option>
+                            <option value="{{ $method }}">{{ $methodLabels[$method] ?? strtoupper(str_replace('_',' ', $method)) }}</option>
                         @endforeach
                     </select>
 

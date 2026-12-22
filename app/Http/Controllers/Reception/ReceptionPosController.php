@@ -9,17 +9,19 @@ use App\Models\CashRegisterActivity;
 use App\Models\Customer;
 use App\Models\FolioItem;
 use App\Models\Payment;
+use App\Models\PointOfSale;
 use App\Models\ReceptionSale;
 use App\Models\ReceptionSaleItem;
 use App\Models\ServiceItem;
+use App\Models\Tenant;
 use App\Services\CashRegisterCircuit;
 use App\Services\CheckOutService;
+use App\Services\PosInvoiceNumberService;
 use App\Services\TaxationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class ReceptionPosController extends Controller
@@ -28,8 +30,7 @@ class ReceptionPosController extends Controller
         private readonly CheckOutService $checkOutService,
         private readonly TaxationService $taxation,
         private readonly CashRegisterCircuit $cashRegisterCircuit,
-    ) {
-    }
+    ) {}
 
     /**
      * Écran principal du Mode POS Réception.
@@ -114,7 +115,7 @@ class ReceptionPosController extends Controller
             'customer_name' => ['nullable', 'string', 'max:255'],
             'customer_phone' => ['nullable', 'string', 'max:50'],
             'create_customer' => ['nullable', 'boolean'],
-            'payment_method' => ['required', 'in:cash,card,mobile_money,bank_transfer,room_charge,other'],
+            'payment_method' => ['required', 'in:cash,card,mtn_momo,orange_money,bank_transfer,room_charge,other'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.service_item_id' => ['nullable', 'exists:service_items,id'],
             'items.*.category' => ['nullable', 'string', 'max:50'],
@@ -134,7 +135,7 @@ class ReceptionPosController extends Controller
         // Vérification de la session de caisse pour encaissement immédiat
         $activeSession = $this->cashRegisterCircuit->receptionActivePour(Auth::user());
 
-        if (!$isRoomCharge && !$activeSession) {
+        if (! $isRoomCharge && ! $activeSession) {
             return back()->withInput()
                 ->withErrors(['caisse' => 'Veuillez ouvrir votre caisse de réception avant d\'encaisser un paiement.']);
         }
@@ -146,24 +147,24 @@ class ReceptionPosController extends Controller
         $customerId = $validated['customer_id'] ?? null;
         $roomNumber = null;
 
-        if (!empty($validated['booking_id'])) {
+        if (! empty($validated['booking_id'])) {
             $booking = Booking::query()
                 ->where('id', $validated['booking_id'])
                 ->where('status', BookingStatus::CHECKED_IN)
                 ->with(['customer', 'room'])
                 ->first();
 
-            if (!$booking) {
+            if (! $booking) {
                 return back()->withInput()
                     ->withErrors(['booking_id' => 'Le séjour sélectionné n\'est pas en cours (chambre non occupée).']);
             }
 
             $customerId = $booking->customer_id;
-            $customerName = $booking->customer?->full_name ?: ($booking->customer?->first_name . ' ' . $booking
+            $customerName = $booking->customer?->full_name ?: ($booking->customer?->first_name.' '.$booking
                 ->customer?->last_name);
             $customerPhone = $booking->customer?->phone;
             $roomNumber = $booking->room?->number;
-        } elseif (!empty($validated['create_customer']) && !empty($customerName)) {
+        } elseif (! empty($validated['create_customer']) && ! empty($customerName)) {
             $parts = explode(' ', $customerName, 2);
             $firstName = $parts[0] ?? 'Client';
             $lastName = $parts[1] ?? 'Passage';
@@ -214,12 +215,14 @@ class ReceptionPosController extends Controller
             $totalAmountCentimes = $subtotalCentimes;
             $taxAmountCentimes = $this->taxation->breakdown($totalAmountCentimes)->vat;
 
-            // Numéro de vente unique
-            $saleNumber = 'POS-REC-' . date('YmdHis') . '-' . strtoupper(Str::random(4));
+            $hebergementPos = $activeSession?->pointOfSale
+                ?? PointOfSale::query()->ofKind(PointOfSale::KIND_HEBERGEMENT)->orderBy('sort_order')->first();
+            $saleNumber = app(PosInvoiceNumberService::class)->forHebergement();
 
             // 2. Création de la vente ReceptionSale
             $sale = ReceptionSale::create([
-                'tenant_id' => Auth::user()->tenant_id ?? \App\Models\Tenant::current()?->id,
+                'tenant_id' => Auth::user()->tenant_id ?? Tenant::current()?->id,
+                'point_of_sale_id' => $hebergementPos?->id,
                 'sale_number' => $saleNumber,
                 'user_id' => Auth::id(),
                 'cash_register_session_id' => $activeSession?->id,
@@ -244,7 +247,7 @@ class ReceptionPosController extends Controller
 
                 // Si débit sur folio (Option B) ou si résident avec traçabilité complète au folio
                 if ($isRoomCharge && $booking) {
-                    $folioCategory = match($item['category']) {
+                    $folioCategory = match ($item['category']) {
                         'laundry' => FolioItem::TYPE_LAUNDRY,
                         'spa' => FolioItem::TYPE_SPA,
                         'activity' => FolioItem::TYPE_ACTIVITY,
@@ -285,11 +288,11 @@ class ReceptionPosController extends Controller
             }
 
             // 4. Si Paiement Immédiat (Option A) : Enregistrer le Payment pour la caisse
-            if (!$isRoomCharge && $activeSession) {
+            if (! $isRoomCharge && $activeSession) {
                 // Génération référence de paiement PAY-AAAA-XXXXXX
                 $maxSeq = 0;
                 $payments = Payment::withoutGlobalScopes()
-                    ->where('reference', 'like', 'PAY-' . now()->year . '-%')
+                    ->where('reference', 'like', 'PAY-'.now()->year.'-%')
                     ->get(['reference']);
 
                 foreach ($payments as $p) {
@@ -331,7 +334,7 @@ class ReceptionPosController extends Controller
             $this->cashRegisterCircuit->enregistrerInterventionTiers(
                 $activeSession,
                 Auth::user(),
-                \App\Models\CashRegisterActivity::ACTION_POS_SALE,
+                CashRegisterActivity::ACTION_POS_SALE,
                 $isRoomCharge
                     ? "Vente POS Réception {$sale->sale_number} — Chambre {$roomNumber} ({$customerName})"
                     : "Vente POS Réception {$sale->sale_number} — {$customerName}",
@@ -348,7 +351,7 @@ class ReceptionPosController extends Controller
 
         $message = $isRoomCharge
             ? "Vente enregistrée et débitée sur la chambre {$roomNumber} avec succès."
-            : "Vente et encaissement enregistrés avec succès dans la caisse.";
+            : 'Vente et encaissement enregistrés avec succès dans la caisse.';
 
         return redirect()->route('reception.pos.receipt', $sale)->with('success', $message);
     }

@@ -2,45 +2,48 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\BookingStatus;
+use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\CashRegisterSession;
 use App\Models\Customer;
 use App\Models\FolioItem;
+use App\Models\PointOfSale;
 use App\Models\ShopOrder;
 use App\Models\ShopOrderItem;
 use App\Models\ShopProduct;
-use App\Enums\BookingStatus;
+use App\Models\Tenant;
+use App\Models\User;
 use App\Notifications\ShopProductLowStock;
 use App\Services\CashRegisterCircuit;
 use App\Services\CheckOutService;
 use App\Services\Notifier;
+use App\Services\PosInvoiceNumberService;
+use App\Services\TaxationService;
 use App\Support\CashClosurePolicy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class ShopOrderController extends Controller
 {
-    public function __construct(private Notifier $notifier)
-    {
-    }
+    public function __construct(private Notifier $notifier) {}
 
     public function index(Request $request): View
     {
         $filters = $request->validate([
-            'search'         => 'nullable|string|max:120',
+            'search' => 'nullable|string|max:120',
             'payment_status' => 'nullable|in:paid,unpaid,refunded',
-            'payment_method' => 'nullable|in:cash,mobile_money,card,room_charge,other',
-            'date_from'      => 'nullable|date',
-            'date_to'        => array_filter([
+            'payment_method' => 'nullable|in:cash,mtn_momo,orange_money,mobile_money,card,room_charge,other',
+            'date_from' => 'nullable|date',
+            'date_to' => array_filter([
                 'nullable',
                 'date',
                 $request->filled('date_from') ? 'after_or_equal:date_from' : null,
             ]),
-            'created_by'     => 'nullable|integer|min:1',
+            'created_by' => 'nullable|integer|min:1',
         ]);
 
         $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
@@ -81,26 +84,26 @@ class ShopOrderController extends Controller
 
         $statsQuery = clone $query;
         $stats = [
-            'count'      => (clone $statsQuery)->count(),
+            'count' => (clone $statsQuery)->count(),
             'paid_total' => (int) (clone $statsQuery)->where('payment_status', 'paid')->sum('total_amount'),
-            'all_total'  => (int) (clone $statsQuery)->sum('total_amount'),
+            'all_total' => (int) (clone $statsQuery)->sum('total_amount'),
         ];
 
         $orders = $query->orderByDesc('created_at')->paginate(15)->withQueryString();
 
-        $cashiers = \App\Models\User::query()
+        $cashiers = User::query()
             ->whereIn('id', ShopOrder::query()->select('created_by')->distinct())
             ->orderBy('name')
             ->get(['id', 'name']);
 
         return view('shop.orders.index', [
-            'orders'   => $orders,
-            'stats'    => $stats,
+            'orders' => $orders,
+            'stats' => $stats,
             'cashiers' => $cashiers,
         ]);
     }
 
-    public function create(): View|\Illuminate\Http\RedirectResponse
+    public function create(): View|RedirectResponse
     {
         $activeSession = $this->resolveOpenShopSession(
             'Vous devez ouvrir votre caisse avant de pouvoir enregistrer une vente.'
@@ -128,16 +131,16 @@ class ShopOrderController extends Controller
             ->get();
 
         return view('shop.orders.create', [
-            'products'      => $products,
-            'customers'     => $customers,
-            'bookings'      => $bookings,
+            'products' => $products,
+            'customers' => $customers,
+            'bookings' => $bookings,
             'activeSession' => $activeSession,
         ]);
     }
 
     public function store(Request $request)
     {
-        $tenant = \App\Models\Tenant::current();
+        $tenant = Tenant::current();
 
         $validated = $request->validate([
             'customer_name' => 'nullable|string|max:255',
@@ -146,7 +149,7 @@ class ShopOrderController extends Controller
             'customer_id' => 'nullable|exists:customers,id',
             'create_customer' => 'nullable|boolean',
             'booking_id' => 'nullable|exists:bookings,id',
-            'payment_method' => 'required|in:cash,mobile_money,card,room_charge,other',
+            'payment_method' => 'required|in:cash,mtn_momo,orange_money,card,room_charge,other',
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|exists:shop_products,id',
             'items.*.quantity' => 'required|integer|min:1',
@@ -170,13 +173,13 @@ class ShopOrderController extends Controller
 
         // Si on associe à un booking, récupérer le client du booking
         $booking = null;
-        if (!empty($validated['booking_id'])) {
+        if (! empty($validated['booking_id'])) {
             $booking = Booking::where('id', $validated['booking_id'])
                 ->where('status', BookingStatus::CHECKED_IN)
                 ->with('customer')
                 ->first();
 
-            if (!$booking) {
+            if (! $booking) {
                 return back()->withInput()->withErrors(['booking_id' => 'Le séjour sélectionné n\'est pas en cours.']);
             }
 
@@ -186,14 +189,14 @@ class ShopOrderController extends Controller
         }
 
         // Créer un nouveau client si demandé
-        if (!empty($validated['create_customer']) && empty($validated['customer_id'])) {
+        if (! empty($validated['create_customer']) && empty($validated['customer_id'])) {
             $customer = Customer::create([
                 'first_name' => $validated['customer_first_name'] ?? 'Inconnu',
                 'last_name' => $validated['customer_name'] ?? 'Inconnu',
                 'phone' => $validated['customer_phone'] ?? null,
             ]);
             $validated['customer_id'] = $customer->id;
-            $validated['customer_name'] = $customer->full_name ?? ($customer->first_name . ' ' . $customer->last_name);
+            $validated['customer_name'] = $customer->full_name ?? ($customer->first_name.' '.$customer->last_name);
         }
 
         // customer_name requis : fallback si vide
@@ -271,25 +274,28 @@ class ShopOrderController extends Controller
                 foreach ($grouped as $pid => $qty) {
                     $product = $lockedProducts->get($pid);
                     if (! $product || $product->stock_quantity < $qty) {
-                        throw new \RuntimeException('Stock insuffisant pour ' . ($product?->name ?? 'l’article sélectionné') . '.');
+                        throw new \RuntimeException('Stock insuffisant pour '.($product?->name ?? 'l’article sélectionné').'.');
                     }
                 }
 
-                $orderNumber = 'SHOP-' . date('YmdHis') . '-' . Str::random(4);
+                $shopPos = $activeSession->pointOfSale
+                    ?? PointOfSale::query()->ofKind(PointOfSale::KIND_BOUTIQUE)->orderBy('sort_order')->first();
+                $orderNumber = app(PosInvoiceNumberService::class)->forShop($shopPos);
                 $totalItems = 0;
                 $subtotal = 0;
 
                 $order = ShopOrder::create([
-                    'order_number'             => $orderNumber,
-                    'customer_name'            => $validated['customer_name'],
-                    'customer_phone'           => $validated['customer_phone'] ?? null,
-                    'customer_id'              => $validated['customer_id'] ?? null,
-                    'booking_id'               => $validated['booking_id'] ?? null,
-                    'payment_method'           => $validated['payment_method'],
-                    'created_by'               => auth()->id(),
+                    'point_of_sale_id' => $shopPos?->id,
+                    'order_number' => $orderNumber,
+                    'customer_name' => $validated['customer_name'],
+                    'customer_phone' => $validated['customer_phone'] ?? null,
+                    'customer_id' => $validated['customer_id'] ?? null,
+                    'booking_id' => $validated['booking_id'] ?? null,
+                    'payment_method' => $validated['payment_method'],
+                    'created_by' => auth()->id(),
                     'cash_register_session_id' => $activeSession->id,
-                    'notes'                    => $validated['notes'] ?? null,
-                    'payment_status'           => 'unpaid',
+                    'notes' => $validated['notes'] ?? null,
+                    'payment_status' => 'unpaid',
                 ]);
 
                 // Créer les items et mettre à jour les stocks verrouillés
@@ -300,11 +306,11 @@ class ShopOrderController extends Controller
                     $subtotal += $itemTotal;
 
                     ShopOrderItem::create([
-                        'shop_order_id'   => $order->id,
+                        'shop_order_id' => $order->id,
                         'shop_product_id' => $product->id,
-                        'quantity'        => $qty,
-                        'unit_price'      => $product->price,
-                        'item_total'      => $itemTotal,
+                        'quantity' => $qty,
+                        'unit_price' => $product->price,
+                        'item_total' => $itemTotal,
                     ]);
 
                     $wasAboveThreshold = $product->stock_quantity > $product->reorder_level;
@@ -318,49 +324,49 @@ class ShopOrderController extends Controller
                 // Les prix boutique sont des TTC : la TVA est extraite du total,
                 // jamais ajoutée par dessus — le client paie le même montant.
                 $totalAmount = $subtotal;
-                $taxAmount = app(\App\Services\TaxationService::class)->breakdown($totalAmount)->vat;
+                $taxAmount = app(TaxationService::class)->breakdown($totalAmount)->vat;
 
                 $order->update([
-                    'total_items'  => $totalItems,
-                    'subtotal'     => $subtotal,
-                    'tax_amount'   => $taxAmount,
+                    'total_items' => $totalItems,
+                    'subtotal' => $subtotal,
+                    'tax_amount' => $taxAmount,
                     'total_amount' => $totalAmount,
                 ]);
 
                 // Si room_charge → créer la ligne folio et marquer payé immédiatement
                 if ($validated['payment_method'] === 'room_charge' && $booking) {
                     $folio = FolioItem::create([
-                        'booking_id'       => $booking->id,
-                        'customer_id'      => $booking->customer_id,
-                        'type'             => FolioItem::TYPE_SHOP,
-                        'description'      => "Boutique — Commande #{$order->order_number}",
-                        'quantity'         => 1,
-                        'unit_price'       => (int) $totalAmount,
-                        'total_price'      => (int) $totalAmount,
+                        'booking_id' => $booking->id,
+                        'customer_id' => $booking->customer_id,
+                        'type' => FolioItem::TYPE_SHOP,
+                        'description' => "Boutique — Commande #{$order->order_number}",
+                        'quantity' => 1,
+                        'unit_price' => (int) $totalAmount,
+                        'total_price' => (int) $totalAmount,
                         'is_complimentary' => false,
-                        'earns_points'     => true,
-                        'recorded_by'      => Auth::id(),
-                        'occurred_at'      => now(),
-                        'notes'            => $order->notes,
+                        'earns_points' => true,
+                        'recorded_by' => Auth::id(),
+                        'occurred_at' => now(),
+                        'notes' => $order->notes,
                     ]);
 
                     $order->update([
-                        'folio_item_id'  => $folio->id,
+                        'folio_item_id' => $folio->id,
                         'payment_status' => 'paid',
-                        'paid_at'        => now(),
+                        'paid_at' => now(),
                     ]);
 
                     app(CheckOutService::class)->recalculateTotals($booking->fresh());
                 } elseif ($encaisser) {
                     $order->update([
                         'payment_status' => 'paid',
-                        'paid_at'        => now(),
+                        'paid_at' => now(),
                     ]);
 
-                    \App\Models\AuditLog::record(
+                    AuditLog::record(
                         Auth::id(),
                         'sensitive_action',
-                        'Encaissement immédiat de ' . number_format($totalAmount / 100, 0, ',', ' ') . " FCFA pour la vente boutique #{$order->order_number}",
+                        'Encaissement immédiat de '.number_format($totalAmount / 100, 0, ',', ' ')." FCFA pour la vente boutique #{$order->order_number}",
                         'shop',
                         ['order_id' => $order->id, 'order_number' => $order->order_number, 'amount' => $totalAmount]
                     );
@@ -382,7 +388,7 @@ class ShopOrderController extends Controller
                 : 0;
 
             return redirect()->route('shop.orders.create')
-                ->with('success', "Vente #{$order->order_number} encaissée (" . number_format($order->total_amount / 100, 0, ',', ' ') . ' FCFA).')
+                ->with('success', "Vente #{$order->order_number} encaissée (".number_format($order->total_amount / 100, 0, ',', ' ').' FCFA).')
                 ->with('last_order_id', $order->id)
                 ->with('last_order_number', $order->order_number)
                 ->with('last_change_cents', $changeCents);
@@ -421,10 +427,10 @@ class ShopOrderController extends Controller
             'cash_register_session_id' => $activeSession->id,
         ]);
 
-        \App\Models\AuditLog::record(
+        AuditLog::record(
             Auth::id(),
             'sensitive_action',
-            "Paiement de " . number_format($order->total_amount / 100, 0, ',', ' ') . " FCFA enregistré pour la commande boutique #{$order->order_number}",
+            'Paiement de '.number_format($order->total_amount / 100, 0, ',', ' ')." FCFA enregistré pour la commande boutique #{$order->order_number}",
             'shop',
             ['order_id' => $order->id, 'order_number' => $order->order_number, 'amount' => $order->total_amount]
         );
@@ -462,10 +468,10 @@ class ShopOrderController extends Controller
             }
         });
 
-        \App\Models\AuditLog::record(
+        AuditLog::record(
             Auth::id(),
             'sensitive_action',
-            "Remboursement de la commande boutique #{$order->order_number} (Montant: " . number_format($order->total_amount / 100, 0, ',', ' ') . " FCFA)",
+            "Remboursement de la commande boutique #{$order->order_number} (Montant: ".number_format($order->total_amount / 100, 0, ',', ' ').' FCFA)',
             'shop',
             ['order_id' => $order->id, 'order_number' => $order->order_number, 'amount' => $order->total_amount]
         );
@@ -494,8 +500,8 @@ class ShopOrderController extends Controller
         $pending = $circuit->enCours($user, 'shop');
         if ($pending && $pending->isPendingReview()) {
             $message = 'Votre dernier comptage attend le contrôle de '
-                . CashClosurePolicy::witnessLabel()
-                . ' : vous ouvrirez une nouvelle caisse ensuite.';
+                .CashClosurePolicy::witnessLabel()
+                .' : vous ouvrirez une nouvelle caisse ensuite.';
 
             return $redirectBack
                 ? back()->with('warning', $message)

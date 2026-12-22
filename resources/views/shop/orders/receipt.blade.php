@@ -35,7 +35,9 @@
         $tenantLogo = !empty($tenant?->settings['logo']) ? asset('storage/' . $tenant->settings['logo']) : null;
         $methode = match ($order->payment_method) {
             'cash' => 'Espèces',
-            'mobile_money' => 'Mobile money',
+            'mtn_momo' => 'MTN Money',
+            'orange_money' => 'Orange Money',
+            'mobile_money' => 'Mobile Money',
             'card' => 'Carte bancaire',
             'room_charge' => 'Note de chambre',
             default => 'Autre',

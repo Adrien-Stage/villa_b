@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\BreakfastEntitlement;
 use App\Models\Tenant;
 use App\Services\BreakfastPricingService;
-use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -53,19 +52,20 @@ class RestaurantBreakfastController extends Controller
             $entitlements = $entitlements->filter(function ($e) use ($searchLower) {
                 $roomMatch = str_contains(mb_strtolower($e->room?->number ?? ''), $searchLower);
                 $nameMatch = str_contains(mb_strtolower($e->booking?->customer?->full_name ?? ''), $searchLower);
+
                 return $roomMatch || $nameMatch;
             });
         }
 
         return view('restaurant.breakfast.index', [
-            'date'         => $date,
+            'date' => $date,
             'serviceHours' => $serviceHours,
-            'adultPrice'   => $adultPrice,
-            'ageBrackets'  => $ageBrackets,
-            'stats'        => $stats,
+            'adultPrice' => $adultPrice,
+            'ageBrackets' => $ageBrackets,
+            'stats' => $stats,
             'entitlements' => $entitlements,
             'statusFilter' => $statusFilter,
-            'search'       => $search,
+            'search' => $search,
         ]);
     }
 
@@ -75,10 +75,10 @@ class RestaurantBreakfastController extends Controller
     public function serve(Request $request, BreakfastEntitlement $entitlement): RedirectResponse
     {
         $validated = $request->validate([
-            'adults_served'     => ['required', 'integer', 'min:0'],
-            'children_served'   => ['required', 'integer', 'min:0'],
-            'settlement_method' => ['required', 'in:room_charge,cash,mobile_money,card,other'],
-            'notes'             => ['nullable', 'string', 'max:255'],
+            'adults_served' => ['required', 'integer', 'min:0'],
+            'children_served' => ['required', 'integer', 'min:0'],
+            'settlement_method' => ['required', 'in:room_charge,cash,mtn_momo,orange_money,card,other'],
+            'notes' => ['nullable', 'string', 'max:255'],
         ]);
 
         $adultsServed = (int) $validated['adults_served'];

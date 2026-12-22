@@ -826,7 +826,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/factures-transversales/clients/{invoice}/piece-jointe', [$factures, 'attachment'])
             ->whereNumber('invoice')->name('factures.attachment');
         Route::get('/factures-transversales/{type}/{invoice}', [$factures, 'show'])
-            ->where(['type' => 'clients|fournisseurs', 'invoice' => '[0-9]+'])->name('factures.show');
+            ->where(['type' => 'clients|fournisseurs', 'invoice' => '[A-Za-z0-9-]+'])->name('factures.show');
         Route::get('/{edition}', [$editions, 'show'])->where('edition', '[a-z0-9-]+')->name('show');
         Route::get('/{edition}/imprimer', [$editions, 'print'])->where('edition', '[a-z0-9-]+')->name('print');
         Route::get('/{edition}/telecharger', [$editions, 'export'])->where('edition', '[a-z0-9-]+')->name('export');
