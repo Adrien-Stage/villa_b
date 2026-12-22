@@ -9,7 +9,6 @@
             'cash'         => 'Espèces',
             'mtn_momo'     => 'MTN Money',
             'orange_money' => 'Orange Money',
-            'mobile_money' => 'Mobile Money (historique)',
             'card'         => 'Carte bancaire',
             'room_charge'  => 'Débit chambre',
             'other'        => 'Autre',
