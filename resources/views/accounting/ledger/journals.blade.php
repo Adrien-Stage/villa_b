@@ -7,9 +7,19 @@
 @endphp
 
 @section('content')
-<div class="mb-4">
-    <h1 class="text-2xl font-semibold text-primary font-heading">Journaux</h1>
-    <p class="text-sm text-primary/60 mt-1">{{ $periode['label'] }}</p>
+<div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+    <div>
+        <h1 class="text-2xl font-semibold text-primary font-heading">Journaux</h1>
+        <p class="text-sm text-primary/60 mt-1">{{ $periode['label'] }}</p>
+    </div>
+
+    @droit('accounting.ledger.entry.creer')
+        <a href="{{ route('accounting.ledger.entry.create') }}"
+           class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-white text-xs font-semibold hover:bg-surface-dark shadow-sm transition-colors">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            Nouvelle écriture
+        </a>
+    @enddroit
 </div>
 
 @include('accounting.ledger.partials.nav')
@@ -38,6 +48,7 @@
         <x-table.col>Jnl</x-table.col>
         <x-table.col hide="lg">Pièce</x-table.col>
         <x-table.col>Libellé</x-table.col>
+        <x-table.col>Statut</x-table.col>
         <x-table.col align="center" hide="xl">Lignes</x-table.col>
         <x-table.col align="right">Montant</x-table.col>
         <x-table.col actions />
@@ -59,10 +70,20 @@
                         text-amber-700">extourne</span>
                 @endif
             </x-table.cell>
+            <x-table.cell>
+                @if($e->isDraft())
+                    <span class="inline-flex rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Brouillon</span>
+                @else
+                    <span class="inline-flex rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">Validée</span>
+                @endif
+            </x-table.cell>
             <x-table.cell align="center" hide="xl" class="text-primary/50">{{ $e->lines->count() }}</x-table.cell>
             <x-table.cell align="right" nowrap class="font-medium">{{ $fcfa($e->totalDebit()) }}</x-table.cell>
             <x-table.actions :label="'Actions pour l\'écriture '.$e->label">
                 <x-table.action :href="route('accounting.ledger.entry', $e)" icon="eye">Ouvrir</x-table.action>
+                @if($e->canBeEdited() && app(\App\Services\PermissionResolver::class)->allows(auth()->user(), 'accounting.ledger.entry.modifier'))
+                    <x-table.action :href="route('accounting.ledger.entry.edit', $e)" icon="pencil">Modifier</x-table.action>
+                @endif
             </x-table.actions>
         </x-table.row>
     @endforeach

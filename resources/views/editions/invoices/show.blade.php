@@ -48,9 +48,26 @@
             <h1 class="mt-1 break-words font-heading text-2xl font-semibold text-primary sm:text-3xl">{{ $number }}</h1>
             <p class="mt-1 text-sm text-primary/60">{{ $service }} · {{ $docDate?->format('d/m/Y') ?? 'Date non renseignée' }}</p>
         </div>
-        <span class="inline-flex min-h-8 w-fit items-center rounded-full bg-accent/25 px-3 text-xs font-semibold text-primary">
-            {{ $status }}
-        </span>
+        <div class="flex flex-wrap items-center gap-2">
+            @if($isClient && !empty($editionKey) && \App\Support\TenantModules::has('ledger'))
+                @if(!empty($linkedEntry) && app(\App\Services\PermissionResolver::class)->allows(auth()->user(), 'accounting.ledger.entry'))
+                    <a href="{{ $linkedEntry->isDraft() && app(\App\Services\PermissionResolver::class)->allows(auth()->user(), 'accounting.ledger.entry.modifier') ? route('accounting.ledger.entry.edit', $linkedEntry) : route('accounting.ledger.entry', $linkedEntry) }}"
+                       class="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-primary/25 bg-white px-3 text-xs font-semibold text-primary hover:bg-accent/20">
+                        <i data-lucide="notebook-pen" class="w-3.5 h-3.5"></i>
+                        Écriture {{ $linkedEntry->number() }} ({{ $linkedEntry->isDraft() ? 'Brouillon' : 'Validée' }})
+                    </a>
+                @elseif(app(\App\Services\PermissionResolver::class)->allows(auth()->user(), 'accounting.ledger.entry.creer'))
+                    <a href="{{ route('accounting.ledger.entry.create', ['invoice' => $editionKey]) }}"
+                       class="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-white hover:bg-surface-dark">
+                        <i data-lucide="notebook-pen" class="w-3.5 h-3.5"></i>
+                        Passer en écriture comptable
+                    </a>
+                @endif
+            @endif
+            <span class="inline-flex min-h-8 w-fit items-center rounded-full bg-accent/25 px-3 text-xs font-semibold text-primary">
+                {{ $status }}
+            </span>
+        </div>
     </header>
 
     @if($isPosDoc)

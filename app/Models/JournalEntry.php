@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
  * Écriture comptable — un fait daté et figé.
@@ -30,12 +31,15 @@ class JournalEntry extends Model
         'reversed_by_id',
         'created_by',
         'validated_by',
+        'updated_by',
+        'last_edited_at',
     ];
 
     protected $casts = [
         'entry_date' => 'date',
         'value_date' => 'date',
-        'posted_at'  => 'datetime',
+        'posted_at' => 'datetime',
+        'last_edited_at' => 'datetime',
     ];
 
     public function journal(): BelongsTo
@@ -61,6 +65,36 @@ class JournalEntry extends Model
     public function reversedBy(): BelongsTo
     {
         return $this->belongsTo(self::class, 'reversed_by_id');
+    }
+
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function updatedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    public function validatedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'validated_by');
+    }
+
+    public function source(): MorphTo
+    {
+        return $this->morphTo('source');
+    }
+
+    public function isDraft(): bool
+    {
+        return $this->posted_at === null;
+    }
+
+    public function canBeEdited(): bool
+    {
+        return $this->isDraft() && ! ($this->period?->isLocked() ?? false);
     }
 
     public function isPosted(): bool
