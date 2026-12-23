@@ -10,7 +10,7 @@
 @section('content')
 <div class="mb-4">
     <h1 class="text-2xl font-semibold text-primary font-heading">Plan de comptes</h1>
-    <p class="text-sm text-primary/60 mt-1">SYSCOHADA révisé — comptes généraux et comptes tiers</p>
+    <p class="text-sm text-primary/60 mt-1">SYSCOHADA révisé — plan général et plan tiers</p>
 </div>
 
 @include('accounting.ledger.partials.nav')
@@ -147,7 +147,7 @@
            role="tab"
            aria-selected="{{ $tab === 'tiers' ? 'true' : 'false' }}"
            class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors {{ $tab === 'tiers' ? 'bg-primary text-white shadow-sm' : 'bg-white border border-secondary/25 text-primary/70 hover:text-primary' }}">
-            <span>Tiers</span>
+            <span>Plan tiers</span>
             <span class="rounded-full px-1.5 py-0.5 text-[10px] {{ $tab === 'tiers' ? 'bg-white/20 text-white' : 'bg-accent/40 text-primary' }}">{{ $tiersCount }}</span>
         </a>
     </div>
@@ -185,12 +185,12 @@
 @if ($tab === 'tiers')
     <div class="bg-white rounded-xl border border-secondary/20 shadow-sm overflow-hidden mb-4">
         <div class="px-5 py-3 border-b border-secondary/15 bg-accent/10 flex items-center justify-between gap-2">
-            <h2 class="text-sm font-semibold text-primary">Comptes tiers</h2>
+            <h2 class="text-sm font-semibold text-primary">Plan tiers</h2>
             <span class="text-xs text-primary/60">{{ $tiersCount }} compte(s)</span>
         </div>
         @if ($tiersAccounts->isEmpty())
             <div class="p-8 text-center text-primary/50 text-sm">
-                Aucun compte tiers trouvé. Créez un compte tiers depuis le formulaire ci-dessus.
+                Aucun compte trouvé dans le plan tiers. Créez un compte tiers depuis le formulaire ci-dessus.
             </div>
         @else
             <div class="overflow-x-auto">
