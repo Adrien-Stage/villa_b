@@ -147,11 +147,12 @@ class LedgerController extends Controller
         ]);
 
         $targetTab = $account->isThirdParty() ? 'tiers' : 'general';
+        $planLabel = $account->isThirdParty() ? 'Plan tiers' : 'Plan général';
         $classLabel = Account::CLASS_LABELS[$account->account_class] ?? ('Classe '.$account->account_class);
 
         return redirect()
             ->route('accounting.ledger.accounts', ['tab' => $targetTab])
-            ->with('success', "Le compte {$account->code} — {$account->label} a été créé dans la classe {$account->account_class} ({$classLabel}).");
+            ->with('success', "Le compte {$account->code} — {$account->label} a été créé dans le {$planLabel} (classe {$account->account_class} — {$classLabel}).");
     }
 
     /** Journaux et leurs écritures. */

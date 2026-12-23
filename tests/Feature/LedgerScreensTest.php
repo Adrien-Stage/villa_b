@@ -457,7 +457,7 @@ test('la comptabilité de caisse renvoie vers la comptabilité générale', func
 
 // ── Plan de comptes & comptes tiers ──────────────────────────────────────────
 
-test('le plan de comptes retire la section centres analytiques et affiche les onglets Plan général et Tiers', function () {
+test('le plan de comptes retire la section centres analytiques et affiche les onglets Plan général et Plan tiers', function () {
     $this->actingAs(comptable())
         ->get(route('accounting.ledger.accounts'))
         ->assertOk()
@@ -466,11 +466,12 @@ test('le plan de comptes retire la section centres analytiques et affiche les on
         ->assertDontSee('Code du traitement TVA')
         ->assertSee('Créer un compte comptable')
         ->assertSee('Plan général')
-        ->assertSee('Tiers');
+        ->assertSee('Plan tiers');
 
     $this->actingAs(comptable())
         ->get(route('accounting.ledger.accounts', ['tab' => 'tiers']))
         ->assertOk()
+        ->assertSee('Plan tiers')
         ->assertSee('411000')
         ->assertSee('401000');
 });
