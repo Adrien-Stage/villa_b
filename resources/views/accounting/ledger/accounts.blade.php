@@ -62,7 +62,7 @@
                     <option value="0">Regroupement</option>
                 </select>
             </label>
-            <label><input name="is_collective" type="checkbox" value="1"> Collectif</label>
+            <label><input name="is_collective" type="checkbox" value="1"> Compte tiers / collectif</label>
             <button class="bg-primary text-white px-3 py-2 rounded-lg">Ajouter le compte</button>
         </form>
         <form action="{{ route('accounting.ledger.accounts.store') }}" method="post" class="mt-4 flex flex-wrap items-end gap-3 text-sm">

@@ -7,6 +7,7 @@
 @endphp
 
 @section('content')
+<div x-data="{ openTypeModal: false }">
 <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
     <div>
         <h1 class="text-2xl font-semibold text-primary font-heading">Journaux</h1>
@@ -14,13 +15,59 @@
     </div>
 
     @droit('accounting.ledger.entry.creer')
-        <a href="{{ route('accounting.ledger.entry.create') }}"
-           class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-white text-xs font-semibold hover:bg-surface-dark shadow-sm transition-colors">
+        <button type="button"
+                @click="openTypeModal = true"
+                class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-white text-xs font-semibold hover:bg-surface-dark shadow-sm transition-colors">
             <i data-lucide="plus" class="w-3.5 h-3.5"></i>
             Nouvelle écriture
-        </a>
+        </button>
     @enddroit
 </div>
+
+{{-- Étape 1 : Modale de sélection du type de pièce avant ouverture du formulaire --}}
+@droit('accounting.ledger.entry.creer')
+<div x-show="openTypeModal" x-cloak
+     @keydown.escape.window="openTypeModal = false"
+     class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
+    <div @click.outside="openTypeModal = false"
+         class="w-full max-w-2xl rounded-2xl bg-white border border-secondary/20 shadow-xl overflow-hidden">
+        <div class="px-5 py-4 border-b border-secondary/15 flex items-center justify-between gap-3">
+            <div>
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-primary/50">Étape 1 sur 2</p>
+                <h2 class="text-base font-semibold text-primary font-heading">Sélectionner le type de pièce à saisir</h2>
+            </div>
+            <button type="button" @click="openTypeModal = false"
+                    class="p-1.5 rounded-lg text-primary/45 hover:text-primary hover:bg-accent/20">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+        <div class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            @foreach(\App\Models\Journal::pieceTypes() as $type)
+                <a href="{{ route('accounting.ledger.entry.create', ['type' => $type['code']]) }}"
+                   class="group flex items-start gap-3 rounded-xl border border-secondary/25 p-4 hover:border-primary hover:bg-accent/15 transition-colors">
+                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-white transition-colors">
+                        <i data-lucide="{{ $type['icon'] }}" class="w-5 h-5"></i>
+                    </span>
+                    <span class="min-w-0">
+                        <span class="flex items-center gap-2">
+                            <span class="text-sm font-semibold text-primary">{{ $type['label'] }}</span>
+                            <span class="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-accent/40 text-primary/75">{{ $type['code'] }}</span>
+                        </span>
+                        <span class="block text-xs text-primary/60 mt-0.5">{{ $type['description'] }}</span>
+                    </span>
+                </a>
+            @endforeach
+        </div>
+        <div class="px-5 py-3 bg-accent/10 border-t border-secondary/15 flex items-center justify-between text-xs text-primary/60">
+            <span>L’écriture sera verrouillée sur le journal sélectionné.</span>
+            <button type="button" @click="openTypeModal = false"
+                    class="px-3 py-1.5 rounded-lg border border-secondary/25 bg-white text-primary hover:bg-accent/20">
+                Annuler
+            </button>
+        </div>
+    </div>
+</div>
+@enddroit
 
 @include('accounting.ledger.partials.nav')
 
@@ -59,7 +106,18 @@
             <x-table.cell nowrap class="text-primary/70">{{ $e->entry_date->format('d/m/Y') }}</x-table.cell>
             <x-table.cell><span class="inline-flex rounded bg-accent/40 px-1.5 py-0.5 text-[10px] font-semibold
                 text-primary">{{ $e->journal?->code }}</span></x-table.cell>
-            <x-table.cell hide="lg" class="font-mono text-primary/60">{{ $e->reference ?: '—' }}</x-table.cell>
+            <x-table.cell hide="lg" class="font-mono text-primary/70">
+                @if($e->piece_number)
+                    <span class="inline-flex rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary mr-1">{{ $e->piece_number }}</span>
+                @endif
+                @if($e->invoice_number)
+                    <span class="text-primary/65">{{ $e->invoice_number }}</span>
+                @elseif(!$e->piece_number)
+                    {{ $e->reference ?: '—' }}
+                @elseif($e->reference && $e->reference !== $e->piece_number)
+                    <span class="text-primary/65">{{ $e->reference }}</span>
+                @endif
+            </x-table.cell>
             <x-table.cell>
                 <a href="{{ route('accounting.ledger.entry', $e) }}" class="text-primary hover:underline">{{ $e->label }}</a>
                 @if($e->isReversed())
@@ -88,4 +146,5 @@
         </x-table.row>
     @endforeach
 </x-table>
+</div>
 @endsection
