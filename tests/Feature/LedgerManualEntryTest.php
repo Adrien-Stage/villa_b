@@ -8,11 +8,17 @@ use App\Models\Invoice;
 use App\Models\Journal;
 use App\Models\JournalEntry;
 use App\Models\PointOfSale;
+use App\Models\ReceptionSale;
+use App\Models\RestaurantBanquet;
+use App\Models\RestaurantBuffetEntry;
+use App\Models\RestaurantBuffetService;
+use App\Models\RestaurantCustomerOrder;
 use App\Models\Role;
 use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\ShopOrder;
 use App\Models\Supplier;
+use App\Models\SupplierInvoice;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\LedgerPostingService;
@@ -393,4 +399,109 @@ test('étape 1 choix du type de pièce, incrémentation globale S-0001, comptes 
         ->assertSee('S-0002')
         ->assertSee('S-0003')
         ->assertSee('H-2026-0999');
+});
+
+test('ouverture du formulaire sans erreur 500 avec toutes les sources POS et fournisseurs (buffet, banquet, restaurant, réception, boutique)', function () {
+    $accountant = ledgerUser('accountant', 'Claire Compta');
+    $customer = Customer::create(['first_name' => 'Aline', 'last_name' => 'Ngo', 'phone' => '+237690000088']);
+    $supplier = Supplier::create(['name' => 'Fournisseur Complet', 'category' => 'food', 'is_active' => true]);
+
+    $restoPos = PointOfSale::where('kind', PointOfSale::KIND_RESTAURATION)->firstOrFail();
+    $banquetPos = PointOfSale::firstOrCreate(
+        ['slug' => 'banquet'],
+        ['code' => 'B', 'name' => 'Banquet', 'kind' => PointOfSale::KIND_BANQUET, 'series_prefix' => 'B-', 'is_active' => true, 'sort_order' => 4]
+    );
+    $hotelPos = PointOfSale::where('kind', PointOfSale::KIND_HEBERGEMENT)->firstOrFail();
+
+    sampleClientInvoice($customer);
+
+    $service = RestaurantBuffetService::create([
+        'point_of_sale_id' => $restoPos->id,
+        'service_date' => today(),
+        'meal_service' => 'lunch',
+        'adult_price' => 1500000,
+        'status' => 'open',
+    ]);
+    $buffet = RestaurantBuffetEntry::create([
+        'invoice_number' => 'BUF-2026-0001',
+        'restaurant_buffet_service_id' => $service->id,
+        'point_of_sale_id' => $restoPos->id,
+        'adults' => 2,
+        'amount' => 3000000,
+        'payment_method' => 'cash',
+    ]);
+    $order = RestaurantCustomerOrder::create([
+        'point_of_sale_id' => $restoPos->id,
+        'order_number' => 'CMD-RES-001',
+        'invoice_number' => 'RES-2026-0001',
+        'customer_name' => 'Aline Ngo',
+        'table_number' => '4',
+        'total_amount' => 1200000,
+        'amount_paid' => 1200000,
+        'payment_status' => 'paid',
+        'payment_method' => 'orange_money',
+        'paid_at' => now(),
+    ]);
+    $banquet = RestaurantBanquet::create([
+        'point_of_sale_id' => $banquetPos->id,
+        'reference' => 'B-2026-0001',
+        'title' => 'Séminaire Test',
+        'customer_id' => $customer->id,
+        'client_name' => 'Aline Ngo',
+        'event_date' => today(),
+        'covers' => 10,
+        'price_per_cover' => 1000000,
+        'total_amount' => 10000000,
+        'status' => 'confirme',
+    ]);
+    ReceptionSale::create([
+        'point_of_sale_id' => $hotelPos->id,
+        'user_id' => $accountant->id,
+        'sale_number' => 'H-2026-0099',
+        'customer_id' => $customer->id,
+        'subtotal' => 1000000,
+        'tax_amount' => 0,
+        'total_amount' => 1000000,
+        'payment_status' => 'paid',
+        'payment_method' => 'cash',
+        'paid_at' => now(),
+    ]);
+    $supInv = SupplierInvoice::create([
+        'supplier_id' => $supplier->id,
+        'number' => 'FAC-FOUR-001',
+        'invoice_date' => today(),
+        'due_date' => today()->addDays(30),
+        'charge_account' => '601000',
+        'label' => 'Vivres frais',
+        'amount_ttc' => 2500000,
+        'amount_ht' => 2500000,
+        'amount_vat' => 0,
+        'net_payable' => 2500000,
+    ]);
+
+    foreach ([Journal::SALES, Journal::PURCHASES, Journal::BANK, Journal::CASH, Journal::MISC] as $type) {
+        $this->actingAs($accountant)
+            ->get(route('accounting.ledger.entry.create', ['type' => $type]))
+            ->assertOk();
+    }
+
+    $this->actingAs($accountant)
+        ->getJson(route('accounting.ledger.entry.invoice_preset', ['invoice' => 'buf-'.$buffet->id]))
+        ->assertOk()
+        ->assertJsonPath('number', 'BUF-2026-0001');
+
+    $this->actingAs($accountant)
+        ->getJson(route('accounting.ledger.entry.invoice_preset', ['invoice' => 'res-'.$order->id]))
+        ->assertOk()
+        ->assertJsonPath('number', 'RES-2026-0001');
+
+    $this->actingAs($accountant)
+        ->getJson(route('accounting.ledger.entry.invoice_preset', ['invoice' => 'bqt-'.$banquet->id]))
+        ->assertOk()
+        ->assertJsonPath('number', 'B-2026-0001');
+
+    $this->actingAs($accountant)
+        ->getJson(route('accounting.ledger.entry.invoice_preset', ['invoice' => 'sup-'.$supInv->id]))
+        ->assertOk()
+        ->assertJsonPath('number', 'FAC-FOUR-001');
 });

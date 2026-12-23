@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Écriture comptable — un fait daté et figé.
@@ -122,6 +123,10 @@ class JournalEntry extends Model
      */
     public static function nextPieceNumber(): string
     {
+        if (! Schema::hasColumn('journal_entries', 'piece_number')) {
+            return 'S-0001';
+        }
+
         $max = 0;
 
         foreach (static::query()->whereNotNull('piece_number')->pluck('piece_number') as $code) {
