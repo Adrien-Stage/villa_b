@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Account;
 use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\Customer;
@@ -11,6 +12,7 @@ use App\Models\Role;
 use App\Models\Room;
 use App\Models\RoomType;
 use App\Models\ShopOrder;
+use App\Models\Supplier;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\LedgerPostingService;
@@ -269,4 +271,126 @@ test('contre-passer et recréer un brouillon sur une écriture validée puis ref
         ->and($redraft->source_type)->toBe(Invoice::class)
         ->and($redraft->source_id)->toBe($invoice->id)
         ->and($redraft->schema)->toStartWith('manual_correction_');
+});
+
+test('étape 1 choix du type de pièce, incrémentation globale S-0001, comptes Général/Tiers et échéance', function () {
+    $accountant = ledgerUser('accountant', 'Claire Compta');
+    $customer = Customer::create(['first_name' => 'Paul', 'last_name' => 'Tamo', 'phone' => '+237690000055']);
+    $supplier = Supplier::create(['name' => 'Brasserie Test', 'category' => 'beverage', 'is_active' => true]);
+
+    // Un compte tiers personnalisé ajouté au plan de comptes doit automatiquement apparaître sous "Tiers"
+    $customTiers = Account::create([
+        'code' => '411005',
+        'label' => 'Clients grands comptes',
+        'account_class' => 4,
+        'is_collective' => false,
+        'is_postable' => true,
+        'is_active' => true,
+    ]);
+    expect($customTiers->isThirdParty())->toBeTrue();
+
+    // Étape 1 sur /journaux et sans ?type= sur /ecritures/nouvelle
+    $this->actingAs($accountant)->get(route('accounting.ledger.journals'))
+        ->assertOk()
+        ->assertSee('Achat')
+        ->assertSee('Banque')
+        ->assertSee('Caisse')
+        ->assertSee('Opérations Diverses')
+        ->assertSee('Vente');
+
+    $this->actingAs($accountant)->get(route('accounting.ledger.entry.create'))
+        ->assertOk()
+        ->assertSee('Sélectionner le type de pièce à saisir')
+        ->assertSee('Opérations Diverses');
+
+    // Ouverture de l'étape 2 sur Vente (VT) : N° pièce S-0001 et date du jour par défaut
+    $this->actingAs($accountant)->get(route('accounting.ledger.entry.create', ['type' => Journal::SALES]))
+        ->assertOk()
+        ->assertSee('Type : Vente (VT)')
+        ->assertSee('S-0001')
+        ->assertSee('2026-12-22');
+
+    // 1re saisie (Vente -> S-0001)
+    $this->actingAs($accountant)->post(route('accounting.ledger.entry.store'), [
+        'journal_code' => Journal::SALES,
+        'entry_date' => '2026-12-22',
+        'invoice_number' => 'H-2026-0999',
+        'due_date' => '2027-01-15',
+        'label' => 'Vente facture client H-2026-0999',
+        'action' => 'draft',
+        'lines' => [
+            [
+                'account_kind' => 'tiers',
+                'account' => '411005',
+                'label' => 'Client grand compte',
+                'auxiliary_type' => 'customer',
+                'auxiliary_id' => $customer->id,
+                'due_date' => '2027-01-15',
+                'debit' => 50000,
+                'credit' => 0,
+            ],
+            [
+                'account_kind' => 'general',
+                'account' => '706000',
+                'label' => 'Prestation hébergement',
+                'center' => 'hebergement',
+                'due_date' => '',
+                'debit' => 0,
+                'credit' => 50000,
+            ],
+        ],
+    ])->assertRedirect();
+
+    $first = JournalEntry::latest('id')->firstOrFail()->load('lines');
+    expect($first->piece_number)->toBe('S-0001')
+        ->and($first->invoice_number)->toBe('H-2026-0999')
+        ->and($first->due_date?->toDateString())->toBe('2027-01-15')
+        ->and($first->journal->code)->toBe(Journal::SALES)
+        ->and($first->lines->firstWhere('account_code', '411005')?->account_kind)->toBe('tiers')
+        ->and($first->lines->firstWhere('account_code', '411005')?->due_date?->toDateString())->toBe('2027-01-15')
+        ->and($first->lines->firstWhere('account_code', '706000')?->account_kind)->toBe('general');
+
+    // 2e saisie sur Achat (AC) -> incrémente la même séquence S-0002 peu importe le type
+    $this->actingAs($accountant)->post(route('accounting.ledger.entry.store'), [
+        'journal_code' => Journal::PURCHASES,
+        'entry_date' => '2026-12-22',
+        'invoice_number' => 'FA-BR-2026-01',
+        'label' => 'Achat boissons fournisseur',
+        'action' => 'validate',
+        'lines' => [
+            ['account_kind' => 'general', 'account' => '601000', 'debit' => 30000, 'credit' => 0],
+            ['account_kind' => 'tiers', 'account' => '401000', 'auxiliary_type' => 'supplier', 'auxiliary_id' => $supplier->id, 'debit' => 0, 'credit' => 30000],
+        ],
+    ])->assertRedirect();
+
+    $second = JournalEntry::latest('id')->firstOrFail();
+    expect($second->piece_number)->toBe('S-0002')
+        ->and($second->journal->code)->toBe(Journal::PURCHASES)
+        ->and($second->invoice_number)->toBe('FA-BR-2026-01')
+        ->and($second->isPosted())->toBeTrue();
+
+    // 3e saisie sur Banque (BQ) -> S-0003
+    $this->actingAs($accountant)->post(route('accounting.ledger.entry.store'), [
+        'journal_code' => Journal::BANK,
+        'entry_date' => '2026-12-22',
+        'invoice_number' => 'VIR-001',
+        'label' => 'Encaissement virement client',
+        'action' => 'draft',
+        'lines' => [
+            ['account_kind' => 'general', 'account' => '521000', 'debit' => 50000, 'credit' => 0],
+            ['account_kind' => 'tiers', 'account' => '411005', 'debit' => 0, 'credit' => 50000],
+        ],
+    ])->assertRedirect();
+
+    $third = JournalEntry::latest('id')->firstOrFail();
+    expect($third->piece_number)->toBe('S-0003')
+        ->and($third->journal->code)->toBe(Journal::BANK);
+
+    // Vérifier l'affichage sur /journaux
+    $this->actingAs($accountant)->get(route('accounting.ledger.journals'))
+        ->assertOk()
+        ->assertSee('S-0001')
+        ->assertSee('S-0002')
+        ->assertSee('S-0003')
+        ->assertSee('H-2026-0999');
 });

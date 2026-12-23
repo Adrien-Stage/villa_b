@@ -60,6 +60,10 @@ class LedgerService
         ?string $reference = null,
         bool $autoPost = true,
         ?CarbonInterface $valueDate = null,
+        ?string $pieceNumber = null,
+        bool $assignPieceNumber = false,
+        ?string $invoiceNumber = null,
+        ?CarbonInterface $dueDate = null,
     ): JournalEntry {
         if ($valueDate && $valueDate->toDateString() > $date->toDateString()) {
             throw new RuntimeException('La date d’origine ne peut pas suivre la date comptable.');
@@ -75,7 +79,7 @@ class LedgerService
         }
 
         return DB::transaction(function () use ($journalCode, $date, $valueDate, $label, $lines, $source, $schema,
-            $reference, $autoPost) {
+            $reference, $autoPost, $pieceNumber, $assignPieceNumber, $invoiceNumber, $dueDate) {
             $period = $this->lockForDate($date);
             if ($source !== null && $schema !== null && ($existing = $this->findBySource($source, $schema))) {
                 return $existing;
@@ -86,12 +90,21 @@ class LedgerService
                 ?? throw new RuntimeException("Journal « {$journalCode} » introuvable.");
             $normalized = $this->normalizeLines($lines);
 
+            if ($assignPieceNumber && $pieceNumber === null) {
+                $pieceNumber = JournalEntry::nextPieceNumber();
+            }
+
+            $effectiveReference = $reference ?? ($invoiceNumber ?: $pieceNumber);
+
             $attributes = [
                 'journal_id' => $journal->id,
                 'fiscal_period_id' => $period->id,
                 'entry_date' => $date->toDateString(),
                 'value_date' => $valueDate?->toDateString(),
-                'reference' => $reference,
+                'due_date' => $dueDate?->toDateString(),
+                'reference' => $effectiveReference,
+                'piece_number' => $pieceNumber,
+                'invoice_number' => $invoiceNumber,
                 'label' => $label,
                 'source_type' => $source ? $source::class : null,
                 'source_id' => $source?->getKey(),
@@ -195,13 +208,16 @@ class LedgerService
         ?Model $source = null,
         ?string $schema = null,
         bool $validateAfter = false,
+        ?string $invoiceNumber = null,
+        ?CarbonInterface $dueDate = null,
     ): JournalEntry {
         if ($valueDate && $valueDate->toDateString() > $date->toDateString()) {
             throw new RuntimeException('La date d’origine ne peut pas suivre la date comptable.');
         }
 
         return DB::transaction(function () use (
-            $entry, $journalCode, $date, $label, $lines, $reference, $valueDate, $source, $schema, $validateAfter
+            $entry, $journalCode, $date, $label, $lines, $reference, $valueDate, $source, $schema, $validateAfter,
+            $invoiceNumber, $dueDate
         ) {
             $locked = JournalEntry::query()->with('lines')->lockForUpdate()->findOrFail($entry->id);
             if (! $locked->isDraft()) {
@@ -221,19 +237,25 @@ class LedgerService
             $before = [
                 'journal_id' => $locked->journal_id,
                 'entry_date' => $locked->entry_date?->toDateString(),
+                'due_date' => $locked->due_date?->toDateString(),
+                'piece_number' => $locked->piece_number,
+                'invoice_number' => $locked->invoice_number,
                 'reference' => $locked->reference,
                 'label' => $locked->label,
                 'total_debit' => $locked->totalDebit(),
                 'lines_count' => $locked->lines->count(),
             ];
 
+            $effectiveReference = $reference ?? ($invoiceNumber ?: $locked->piece_number);
             $editedAt = now();
             $attributes = [
                 'journal_id' => $journal->id,
                 'fiscal_period_id' => $period->id,
                 'entry_date' => $date->toDateString(),
                 'value_date' => $valueDate?->toDateString(),
-                'reference' => $reference,
+                'due_date' => $dueDate?->toDateString(),
+                'reference' => $effectiveReference,
+                'invoice_number' => $invoiceNumber,
                 'label' => $label,
                 'updated_by' => Auth::id(),
                 'last_edited_at' => $editedAt,
@@ -361,11 +383,13 @@ class LedgerService
 
             $lines = $original->lines->map(fn ($l) => [
                 'account' => $l->account_code,
+                'account_kind' => $l->account_kind ?? 'general',
                 'label' => $l->label,
                 'debit' => $l->debit,
                 'credit' => $l->credit,
                 'auxiliary' => $l->auxiliary,
                 'center' => $l->analytic_center,
+                'due_date' => $l->due_date?->toDateString(),
             ])->all();
 
             $draft = $this->post(
@@ -378,6 +402,9 @@ class LedgerService
                 reference: $original->reference,
                 autoPost: false,
                 valueDate: $original->value_date,
+                assignPieceNumber: true,
+                invoiceNumber: $original->invoice_number,
+                dueDate: $original->due_date,
             );
 
             $draft->update([
@@ -579,15 +606,26 @@ class LedgerService
             }
 
             $auxiliary = $line['auxiliary'] ?? null;
+            $accountKind = in_array($line['account_kind'] ?? '', ['general', 'tiers'], true)
+                ? (string) $line['account_kind']
+                : $account->accountKind();
+            $lineDueDate = $line['due_date'] ?? null;
+            if ($lineDueDate instanceof CarbonInterface) {
+                $lineDueDate = $lineDueDate->toDateString();
+            } elseif (is_string($lineDueDate) && trim($lineDueDate) === '') {
+                $lineDueDate = null;
+            }
 
             $normalized[] = [
                 'account_code' => $account->code,
+                'account_kind' => $accountKind,
                 'label' => $line['label'] ?? null,
                 'debit' => $debit,
                 'credit' => $credit,
                 'auxiliary_type' => $auxiliary instanceof Model ? $auxiliary::class : null,
                 'auxiliary_id' => $auxiliary instanceof Model ? $auxiliary->getKey() : null,
                 'analytic_center' => $line['center'] ?? null,
+                'due_date' => $lineDueDate,
             ];
 
             $totalDebit += $debit;

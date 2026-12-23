@@ -8,6 +8,7 @@ use App\Models\Customer;
 use App\Models\Journal;
 use App\Models\JournalEntry;
 use App\Models\JournalEntryLine;
+use App\Models\Supplier;
 use App\Services\ClientInvoiceLedgerHelper;
 use App\Services\LedgerService;
 use Carbon\Carbon;
@@ -34,10 +35,18 @@ class LedgerManualEntryController extends Controller
 
     public function create(Request $request): View
     {
+        $pieceTypes = Journal::pieceTypes();
+        $requestedType = strtoupper(trim((string) $request->query('type', '')));
+        $selectedType = array_key_exists($requestedType, $pieceTypes) ? $requestedType : null;
+
         $invoiceKey = trim((string) $request->query('invoice', ''));
         $preset = $invoiceKey !== '' ? $this->invoiceHelper->resolveForLedger($invoiceKey) : null;
+        if ($preset !== null && $selectedType === null) {
+            $presetCode = strtoupper((string) ($preset['journal_code'] ?? Journal::SALES));
+            $selectedType = array_key_exists($presetCode, $pieceTypes) ? $presetCode : Journal::SALES;
+        }
 
-        return view('accounting.ledger.entry-form', $this->formViewData(null, $preset));
+        return view('accounting.ledger.entry-form', $this->formViewData(null, $preset, null, $selectedType));
     }
 
     public function invoicePreset(Request $request): JsonResponse
@@ -56,6 +65,7 @@ class LedgerManualEntryController extends Controller
             'edition_key' => $preset['edition_key'],
             'number' => $preset['number'],
             'date' => $preset['date'],
+            'due_date' => $preset['due_date'] ?? null,
             'journal_code' => $preset['journal_code'],
             'label' => $preset['label'],
             'third_party' => $preset['third_party'],
@@ -65,6 +75,7 @@ class LedgerManualEntryController extends Controller
             'existing_entry' => $active ? [
                 'id' => $active->id,
                 'number' => $active->number(),
+                'piece_number' => $active->piece_number,
                 'is_draft' => $active->isDraft(),
                 'url' => $active->isDraft()
                     ? route('accounting.ledger.entry.edit', $active)
@@ -91,6 +102,9 @@ class LedgerManualEntryController extends Controller
                 reference: $data['reference'],
                 autoPost: $validateNow,
                 valueDate: $data['value_date'] ? Carbon::parse($data['value_date']) : null,
+                assignPieceNumber: true,
+                invoiceNumber: $data['invoice_number'],
+                dueDate: $data['due_date'] ? Carbon::parse($data['due_date']) : null,
             );
         } catch (RuntimeException $e) {
             return back()->withErrors(['entry' => $e->getMessage()])->withInput();
@@ -99,10 +113,13 @@ class LedgerManualEntryController extends Controller
         AuditLog::record(
             Auth::id(),
             'ledger_entry_created',
-            "Saisie de l'écriture {$entry->number()} ({$entry->label})",
+            "Saisie de l'écriture {$entry->displayPieceNumber()} ({$entry->label})",
             'accounting',
             [
                 'entry_id' => $entry->id,
+                'piece_number' => $entry->piece_number,
+                'invoice_number' => $entry->invoice_number,
+                'journal_code' => $data['journal_code'],
                 'action' => $data['action'],
                 'invoice_key' => $data['invoice_key'],
                 'total_debit' => $entry->totalDebit(),
@@ -113,8 +130,8 @@ class LedgerManualEntryController extends Controller
         return redirect()
             ->route('accounting.ledger.entry', $entry)
             ->with('success', $validateNow
-                ? "Écriture {$entry->number()} enregistrée et validée au grand livre."
-                : "Brouillon {$entry->number()} enregistré (modifiable avant validation).");
+                ? "Écriture {$entry->displayPieceNumber()} enregistrée et validée au grand livre."
+                : "Brouillon {$entry->displayPieceNumber()} enregistré (modifiable avant validation).");
     }
 
     public function edit(JournalEntry $entry): View|RedirectResponse
@@ -127,8 +144,9 @@ class LedgerManualEntryController extends Controller
 
         $entry->load(['lines', 'journal', 'period', 'createdBy', 'updatedBy']);
         $link = $this->invoiceHelper->editionLinkForEntry($entry);
+        $selectedType = $entry->journal?->code;
 
-        return view('accounting.ledger.entry-form', $this->formViewData($entry, null, $link['edition_key'] ?? null));
+        return view('accounting.ledger.entry-form', $this->formViewData($entry, null, $link['edition_key'] ?? null, $selectedType));
     }
 
     public function update(Request $request, JournalEntry $entry): RedirectResponse
@@ -155,6 +173,8 @@ class LedgerManualEntryController extends Controller
                 source: $source,
                 schema: $schema,
                 validateAfter: $validateNow,
+                invoiceNumber: $data['invoice_number'],
+                dueDate: $data['due_date'] ? Carbon::parse($data['due_date']) : null,
             );
         } catch (RuntimeException $e) {
             return back()->withErrors(['entry' => $e->getMessage()])->withInput();
@@ -163,8 +183,8 @@ class LedgerManualEntryController extends Controller
         return redirect()
             ->route('accounting.ledger.entry', $updated)
             ->with('success', $validateNow
-                ? "Brouillon modifié et validé au grand livre ({$updated->number()})."
-                : "Brouillon {$updated->number()} modifié par ".(Auth::user()?->name ?? 'utilisateur').'.');
+                ? "Brouillon modifié et validé au grand livre ({$updated->displayPieceNumber()})."
+                : "Brouillon {$updated->displayPieceNumber()} modifié par ".(Auth::user()?->name ?? 'utilisateur').'.');
     }
 
     public function validateEntry(JournalEntry $entry): RedirectResponse
@@ -223,15 +243,20 @@ class LedgerManualEntryController extends Controller
             'journal_code' => ['required', 'string', 'exists:journals,code'],
             'entry_date' => ['required', 'date_format:Y-m-d'],
             'value_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:entry_date'],
+            'due_date' => ['nullable', 'date_format:Y-m-d'],
+            'invoice_number' => ['nullable', 'string', 'max:80'],
             'reference' => ['nullable', 'string', 'max:80'],
             'label' => ['required', 'string', 'max:255'],
             'invoice_key' => ['nullable', 'string', 'max:40'],
             'action' => ['required', Rule::in(['draft', 'validate'])],
             'lines' => ['required', 'array', 'min:2'],
             'lines.*.account' => ['required', 'string', 'exists:accounts,code'],
+            'lines.*.account_kind' => ['nullable', Rule::in(['general', 'tiers'])],
             'lines.*.label' => ['nullable', 'string', 'max:180'],
-            'lines.*.auxiliary_id' => ['nullable', 'integer', 'exists:customers,id'],
+            'lines.*.auxiliary_type' => ['nullable', Rule::in(['customer', 'supplier', Customer::class, Supplier::class])],
+            'lines.*.auxiliary_id' => ['nullable', 'integer'],
             'lines.*.center' => ['nullable', 'string', 'max:40'],
+            'lines.*.due_date' => ['nullable', 'date_format:Y-m-d'],
             'lines.*.debit' => ['nullable', 'numeric', 'min:0'],
             'lines.*.credit' => ['nullable', 'numeric', 'min:0'],
         ], [
@@ -239,9 +264,26 @@ class LedgerManualEntryController extends Controller
             'lines.min' => 'Une écriture doit comporter au moins deux lignes.',
         ]);
 
-        $customerIds = collect($raw['lines'])->pluck('auxiliary_id')->filter()->unique()->values()->all();
+        $customerIds = [];
+        $supplierIds = [];
+        foreach ($raw['lines'] as $l) {
+            $auxId = ! empty($l['auxiliary_id']) ? (int) $l['auxiliary_id'] : null;
+            if (! $auxId) {
+                continue;
+            }
+            $auxType = $l['auxiliary_type'] ?? 'customer';
+            if ($auxType === 'supplier' || $auxType === Supplier::class) {
+                $supplierIds[] = $auxId;
+            } else {
+                $customerIds[] = $auxId;
+            }
+        }
+
         $customers = $customerIds !== []
-            ? Customer::query()->whereIn('id', $customerIds)->get()->keyBy('id')
+            ? Customer::query()->whereIn('id', array_unique($customerIds))->get()->keyBy('id')
+            : collect();
+        $suppliers = $supplierIds !== []
+            ? Supplier::query()->whereIn('id', array_unique($supplierIds))->get()->keyBy('id')
             : collect();
 
         $lines = [];
@@ -251,14 +293,23 @@ class LedgerManualEntryController extends Controller
             if ($debitCentimes === 0 && $creditCentimes === 0) {
                 continue;
             }
-            $custId = ! empty($l['auxiliary_id']) ? (int) $l['auxiliary_id'] : null;
+            $auxId = ! empty($l['auxiliary_id']) ? (int) $l['auxiliary_id'] : null;
+            $auxType = $l['auxiliary_type'] ?? 'customer';
+            $auxiliary = null;
+            if ($auxId) {
+                $auxiliary = ($auxType === 'supplier' || $auxType === Supplier::class)
+                    ? ($suppliers[$auxId] ?? null)
+                    : ($customers[$auxId] ?? null);
+            }
             $lines[] = [
                 'account' => (string) $l['account'],
+                'account_kind' => $l['account_kind'] ?? null,
                 'label' => isset($l['label']) && trim((string) $l['label']) !== '' ? trim((string) $l['label']) : null,
                 'debit' => $debitCentimes,
                 'credit' => $creditCentimes,
-                'auxiliary' => $custId ? ($customers[$custId] ?? null) : null,
+                'auxiliary' => $auxiliary,
                 'center' => isset($l['center']) && trim((string) $l['center']) !== '' ? trim((string) $l['center']) : null,
+                'due_date' => ! empty($l['due_date']) ? (string) $l['due_date'] : null,
             ];
         }
 
@@ -268,11 +319,20 @@ class LedgerManualEntryController extends Controller
             ]);
         }
 
+        $invoiceNumber = isset($raw['invoice_number']) && trim((string) $raw['invoice_number']) !== ''
+            ? trim((string) $raw['invoice_number'])
+            : null;
+        $reference = isset($raw['reference']) && trim((string) $raw['reference']) !== ''
+            ? trim((string) $raw['reference'])
+            : $invoiceNumber;
+
         return [
             'journal_code' => (string) $raw['journal_code'],
             'entry_date' => (string) $raw['entry_date'],
             'value_date' => $raw['value_date'] ?? null,
-            'reference' => isset($raw['reference']) && trim((string) $raw['reference']) !== '' ? trim((string) $raw['reference']) : null,
+            'due_date' => ! empty($raw['due_date']) ? (string) $raw['due_date'] : null,
+            'invoice_number' => $invoiceNumber,
+            'reference' => $reference,
             'label' => trim((string) $raw['label']),
             'invoice_key' => isset($raw['invoice_key']) && trim((string) $raw['invoice_key']) !== '' ? trim((string) $raw['invoice_key']) : null,
             'action' => (string) $raw['action'],
@@ -320,42 +380,63 @@ class LedgerManualEntryController extends Controller
      * @param  array<string, mixed>|null  $preset
      * @return array<string, mixed>
      */
-    private function formViewData(?JournalEntry $entry, ?array $preset, ?string $currentInvoiceKey = null): array
+    private function formViewData(?JournalEntry $entry, ?array $preset, ?string $currentInvoiceKey = null, ?string $selectedType = null): array
     {
-        $initialLines = null;
+        $accounts = Account::query()
+            ->where('is_active', true)
+            ->where('is_postable', true)
+            ->orderBy('code')
+            ->get(['code', 'label', 'account_class', 'is_collective']);
+
+        $accountOptions = $accounts->map(fn (Account $a) => [
+            'code' => $a->code,
+            'label' => $a->label,
+            'kind' => $a->accountKind(),
+            'is_collective' => $a->is_collective,
+        ])->values()->all();
+
+        $accountKindMap = $accounts->mapWithKeys(fn (Account $a) => [$a->code => $a->accountKind()])->all();
+
+        $initialLines = [];
         if ($entry !== null) {
             $initialLines = $entry->lines->map(fn ($l) => [
                 'account' => $l->account_code,
+                'account_kind' => $l->account_kind ?: ($accountKindMap[$l->account_code] ?? 'general'),
                 'label' => $l->label ?? '',
-                'auxiliary_id' => $l->auxiliary_type === Customer::class ? $l->auxiliary_id : null,
+                'auxiliary_type' => $l->auxiliary_type === Supplier::class ? 'supplier' : ($l->auxiliary_type === Customer::class ? 'customer' : ''),
+                'auxiliary_id' => $l->auxiliary_id,
                 'center' => $l->analytic_center ?? '',
+                'due_date' => $l->due_date?->toDateString() ?? '',
                 'debit_fcfa' => $l->debit > 0 ? ($l->debit % 100 === 0 ? intdiv($l->debit, 100) : round($l->debit / 100, 2)) : '',
                 'credit_fcfa' => $l->credit > 0 ? ($l->credit % 100 === 0 ? intdiv($l->credit, 100) : round($l->credit / 100, 2)) : '',
             ])->values()->all();
         } elseif ($preset !== null) {
             $initialLines = array_map(fn (array $l) => [
                 'account' => $l['account'],
+                'account_kind' => $l['account_kind'] ?? ($accountKindMap[$l['account']] ?? 'general'),
                 'label' => $l['label'] ?? '',
+                'auxiliary_type' => ($l['auxiliary_type'] ?? null) === Supplier::class ? 'supplier' : (! empty($l['auxiliary_id']) ? 'customer' : ''),
                 'auxiliary_id' => $l['auxiliary_id'],
                 'center' => $l['center'] ?? '',
+                'due_date' => $preset['due_date'] ?? '',
                 'debit_fcfa' => ($l['debit_fcfa'] ?? 0) > 0 ? $l['debit_fcfa'] : '',
                 'credit_fcfa' => ($l['credit_fcfa'] ?? 0) > 0 ? $l['credit_fcfa'] : '',
             ], $preset['lines']);
-        } else {
-            $initialLines = [
-                ['account' => Account::CLIENTS, 'label' => '', 'auxiliary_id' => null, 'center' => '', 'debit_fcfa' => '', 'credit_fcfa' => ''],
-                ['account' => Account::REVENUE_ACCOMMODATION, 'label' => '', 'auxiliary_id' => null, 'center' => JournalEntryLine::CENTER_ACCOMMODATION, 'debit_fcfa' => '', 'credit_fcfa' => ''],
-            ];
         }
 
         return [
             'entry' => $entry,
             'preset' => $preset,
+            'pieceTypes' => Journal::pieceTypes(),
+            'selectedType' => $selectedType,
+            'nextPieceNumber' => $entry?->piece_number ?: JournalEntry::nextPieceNumber(),
             'selectedInvoiceKey' => $currentInvoiceKey ?? ($preset['edition_key'] ?? ''),
             'initialLines' => $initialLines,
             'journals' => Journal::query()->orderBy('code')->get(),
-            'accounts' => Account::query()->where('is_active', true)->where('is_postable', true)->orderBy('code')->get(['code', 'label', 'is_collective']),
+            'accounts' => $accounts,
+            'accountOptions' => $accountOptions,
             'customers' => Customer::query()->orderBy('last_name')->orderBy('first_name')->get(['id', 'first_name', 'last_name', 'phone']),
+            'suppliers' => Supplier::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'centers' => JournalEntryLine::centers(),
             'clientInvoices' => $this->invoiceHelper->listSelectableInvoices(),
         ];

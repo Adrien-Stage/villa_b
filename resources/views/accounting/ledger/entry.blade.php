@@ -27,10 +27,13 @@
         <div class="min-w-0">
             <h1 class="text-lg font-semibold text-primary font-heading">{{ $entry->label }}</h1>
             <p class="text-xs text-primary/55 mt-1">
-                {{ $entry->number() }} · {{ $entry->entry_date->format('d/m/Y') }}
+                {{ $entry->number() }}
+                @if($entry->piece_number) · pièce <span class="font-mono font-semibold text-primary">{{ $entry->piece_number }}</span> @endif
+                @if($entry->invoice_number) · facture <span class="font-mono">{{ $entry->invoice_number }}</span> @elseif($entry->reference && $entry->reference !== $entry->piece_number) · réf. <span class="font-mono">{{ $entry->reference }}</span> @endif
+                · {{ $entry->entry_date->format('d/m/Y') }}
+                @if($entry->due_date) · échéance {{ $entry->due_date->format('d/m/Y') }} @endif
                 @if($entry->value_date) · opération du {{ $entry->value_date->format('d/m/Y') }} @endif
                 · journal <span class="font-mono">{{ $entry->journal?->code }}</span>
-                @if($entry->reference) · pièce <span class="font-mono">{{ $entry->reference }}</span> @endif
                 · {{ $entry->period?->label() }}
             </p>
             <p class="text-[11px] text-primary/50 mt-1">
@@ -49,7 +52,7 @@
                     Facture client liée :
                     <span class="font-semibold">{{ $invoiceLink['service_label'] }}</span> —
                     @if(app(\App\Services\PermissionResolver::class)->allows(auth()->user(), 'editions.factures.voir'))
-                        <a href="{{ route('editions.factures.show', ['type' => 'clients', 'invoice' => $invoiceLink['edition_key']]) }}"
+                        <a href="{{ route('editions.factures.show', ['type' => $invoiceLink['route_type'] ?? 'clients', 'invoice' => $invoiceLink['edition_key']]) }}"
                            class="font-mono font-semibold text-primary underline hover:no-underline">{{ $invoiceLink['number'] }}</a>
                     @else
                         <span class="font-mono font-semibold">{{ $invoiceLink['number'] }}</span>
@@ -84,8 +87,10 @@
             <thead class="bg-accent/20 text-primary/45 uppercase tracking-widest text-[10px]">
                 <tr>
                     <th class="px-5 py-2.5 text-left font-semibold">Compte</th>
+                    <th class="px-3 py-2.5 text-left font-semibold">Type</th>
                     <th class="px-3 py-2.5 text-left font-semibold">Libellé</th>
                     <th class="px-3 py-2.5 text-left font-semibold">Tiers</th>
+                    <th class="px-3 py-2.5 text-left font-semibold">Échéance</th>
                     <th class="px-3 py-2.5 text-left font-semibold">Centre</th>
                     <th class="px-3 py-2.5 text-right font-semibold">Débit</th>
                     <th class="px-5 py-2.5 text-right font-semibold">Crédit</th>
@@ -99,8 +104,10 @@
                                 href="{{ route('accounting.ledger.general', ['compte' => $l->account_code]) }}"
                                 class="hover:underline">{{ $l->account_code }}</a>
                         </td>
+                        <td class="px-3 py-2 text-primary/60">{{ ($l->account_kind ?? 'general') === 'tiers' ? 'Tiers' : 'Général' }}</td>
                         <td class="px-3 py-2 text-primary/70">{{ $l->label ?: '—' }}</td>
                         <td class="px-3 py-2 text-primary/60">{{ $l->auxiliary?->full_name ?? $l->auxiliary?->name ?? '—' }}</td>
+                        <td class="px-3 py-2 text-primary/60 whitespace-nowrap">{{ $l->due_date?->format('d/m/Y') ?? '—' }}</td>
                         <td class="px-3 py-2 text-primary/60">
                             {{ $l->analytic_center ? ($centers[$l->analytic_center] ?? $l->analytic_center) : '—' }}
                         </td>
@@ -111,7 +118,7 @@
             </tbody>
             <tfoot class="bg-accent/20 font-semibold text-primary">
                 <tr>
-                    <td colspan="4" class="px-5 py-2.5 text-right uppercase tracking-widest text-[10px]">Totaux</td>
+                    <td colspan="6" class="px-5 py-2.5 text-right uppercase tracking-widest text-[10px]">Totaux</td>
                     <td class="px-3 py-2.5 text-right whitespace-nowrap">{{ $fcfa($entry->totalDebit()) }}</td>
                     <td class="px-5 py-2.5 text-right whitespace-nowrap">{{ $fcfa($entry->totalCredit()) }}</td>
                 </tr>

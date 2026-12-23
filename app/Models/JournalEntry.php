@@ -21,7 +21,10 @@ class JournalEntry extends Model
         'fiscal_period_id',
         'entry_date',
         'value_date',
+        'due_date',
         'reference',
+        'piece_number',
+        'invoice_number',
         'label',
         'source_type',
         'source_id',
@@ -38,6 +41,7 @@ class JournalEntry extends Model
     protected $casts = [
         'entry_date' => 'date',
         'value_date' => 'date',
+        'due_date' => 'date',
         'posted_at' => 'datetime',
         'last_edited_at' => 'datetime',
     ];
@@ -105,6 +109,31 @@ class JournalEntry extends Model
     public function number(): string
     {
         return sprintf('E-%08d', $this->id);
+    }
+
+    public function displayPieceNumber(): string
+    {
+        return $this->piece_number ?: ($this->reference ?: $this->number());
+    }
+
+    /**
+     * Prochain numéro séquentiel global de saisie (modèle S-0001),
+     * partagé quel que soit le type de pièce (Achat, Banque, Caisse, OD, Vente).
+     */
+    public static function nextPieceNumber(): string
+    {
+        $max = 0;
+
+        foreach (static::query()->whereNotNull('piece_number')->pluck('piece_number') as $code) {
+            if (preg_match('/^S-(\d+)$/i', (string) $code, $matches)) {
+                $seq = (int) $matches[1];
+                if ($seq > $max) {
+                    $max = $seq;
+                }
+            }
+        }
+
+        return sprintf('S-%04d', $max + 1);
     }
 
     public function isReversed(): bool
