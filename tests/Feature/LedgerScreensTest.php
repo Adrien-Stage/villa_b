@@ -3,9 +3,16 @@
 use App\Models\Account;
 use App\Models\FiscalYear;
 use App\Models\Journal;
+use App\Models\JournalEntry;
+use App\Models\JournalEntryLine;
+use App\Models\NightAudit;
 use App\Models\Role;
+use App\Models\Supplier;
+use App\Models\SupplierInvoice;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Services\LedgerService;
+use App\Support\TenantModules;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 
@@ -17,7 +24,7 @@ uses(RefreshDatabase::class);
  * vérifie qu'il bloque bien quand il est absent.
  */
 beforeEach(function () {
-    $prop = new ReflectionProperty(\App\Support\TenantModules::class, 'enabled');
+    $prop = new ReflectionProperty(TenantModules::class, 'enabled');
     $prop->setAccessible(true);
     $prop->setValue(null, ['ledger']);
 });
@@ -30,23 +37,23 @@ function comptable(): User
     $user = User::firstOrCreate(
         ['email' => 'comptable@test.cm'],
         [
-            'name'      => 'Comptable',
-            'password'  => bcrypt('secret'),
-            'role'      => 'accountant',
+            'name' => 'Comptable',
+            'password' => bcrypt('secret'),
+            'role' => 'accountant',
             'is_active' => true,
         ]
     );
 
     // roles:sync a livré le catalogue ; on rattache par le pivot.
     $role = Role::where('slug', 'accountant')->first();
-    if ($role && !$user->roles()->where('roles.id', $role->id)->exists()) {
+    if ($role && ! $user->roles()->where('roles.id', $role->id)->exists()) {
         $user->roles()->attach($role->id, ['level' => 'write']);
     }
 
     return $user;
 }
 
-function ecritureType(?Carbon $date = null): \App\Models\JournalEntry
+function ecritureType(?Carbon $date = null): JournalEntry
 {
     return app(LedgerService::class)->post(
         Journal::SALES,
@@ -67,7 +74,7 @@ test('le module est fermé aux visiteurs non connectés', function () {
 });
 
 test('le module désactivé ferme le grand livre, sans toucher à la caisse', function () {
-    $prop = new ReflectionProperty(\App\Support\TenantModules::class, 'enabled');
+    $prop = new ReflectionProperty(TenantModules::class, 'enabled');
     $prop->setAccessible(true);
     $prop->setValue(null, []);
 
@@ -138,7 +145,7 @@ test('la clôture d’une journée se déclenche depuis l’écran', function ()
         ->post(route('accounting.ledger.night_audit.run'), ['date' => '2026-06-15'])
         ->assertRedirect();
 
-    expect(\App\Models\NightAudit::isClosed(Carbon::parse('2026-06-15')))->toBeTrue();
+    expect(NightAudit::isClosed(Carbon::parse('2026-06-15')))->toBeTrue();
 });
 
 test('clôturer deux fois la même journée est refusé avec un message', function () {
@@ -175,8 +182,8 @@ test('le grand livre d’un compte présente son solde progressif', function () 
 
     $response = $this->actingAs(comptable())->get(route('accounting.ledger.general', [
         'compte' => Account::CLIENTS,
-        'from'   => '2026-01-01',
-        'to'     => '2026-12-31',
+        'from' => '2026-01-01',
+        'to' => '2026-12-31',
     ]));
 
     $response->assertOk();
@@ -249,7 +256,7 @@ test('la reprise des à-nouveaux enregistre une écriture équilibrée', functio
     expect($exercice->fresh()->hasOpeningBalance())->toBeTrue();
 
     // Saisie en francs, stockage en centimes.
-    $ligne = \App\Models\JournalEntryLine::where('account_code', Account::BANK)->first();
+    $ligne = JournalEntryLine::where('account_code', Account::BANK)->first();
     expect($ligne->debit)->toBe(5_000_000);
 });
 
@@ -295,8 +302,8 @@ test('le grand livre d’un tiers refuse un type d’auxiliaire inconnu', functi
     $this->actingAs(comptable())
         ->get(route('accounting.ledger.auxiliary.ledger', [
             'compte' => Account::CLIENTS,
-            'type'   => \App\Models\User::class,
-            'id'     => 1,
+            'type' => User::class,
+            'id' => 1,
         ]))
         ->assertForbidden();
 });
@@ -329,27 +336,27 @@ test('les écrans fournisseurs s’ouvrent', function () {
 });
 
 test('la saisie d’une facture fournisseur produit son écriture', function () {
-    $tenant = \App\Models\Tenant::firstOrCreate(['id' => 1], ['name' => 'Hôtel test', 'slug' => 'hotel-test']);
+    $tenant = Tenant::firstOrCreate(['id' => 1], ['name' => 'Hôtel test', 'slug' => 'hotel-test']);
     $tenant->update(['settings' => ['taxes' => ['withholding_rules' => ['services' => [
         'basis_points' => 500, 'starts_on' => '2026-01-01', 'legal_reference' => 'Référence fixture',
     ]]]]]);
 
-    $fournisseur = \App\Models\Supplier::create([
+    $fournisseur = Supplier::create([
         'name' => 'Établissements Mbarga', 'email' => 'mbarga@test.cm', 'is_active' => true,
     ]);
 
     $this->actingAs(comptable())->post(route('accounting.ledger.suppliers.store'), [
-        'supplier_id'      => $fournisseur->id,
-        'number'           => 'FA-2026-0142',
-        'invoice_date'     => '2026-06-15',
-        'charge_account'   => '601000',
-        'label'            => 'Approvisionnement économat',
+        'supplier_id' => $fournisseur->id,
+        'number' => 'FA-2026-0142',
+        'invoice_date' => '2026-06-15',
+        'charge_account' => '601000',
+        'label' => 'Approvisionnement économat',
         // Saisie en francs.
-        'amount_ttc'       => 11_925,
-        'withholding_type' => \App\Models\SupplierInvoice::WITHHOLDING_SERVICES,
+        'amount_ttc' => 11_925,
+        'withholding_type' => SupplierInvoice::WITHHOLDING_SERVICES,
     ])->assertRedirect(route('accounting.ledger.suppliers'));
 
-    $facture = \App\Models\SupplierInvoice::first();
+    $facture = SupplierInvoice::first();
 
     expect($facture->amount_ttc)->toBe(1_192_500);
     expect($facture->isPosted())->toBeTrue();
@@ -357,17 +364,17 @@ test('la saisie d’une facture fournisseur produit son écriture', function () 
 });
 
 test('une référence déjà saisie pour ce fournisseur est refusée', function () {
-    $fournisseur = \App\Models\Supplier::create([
+    $fournisseur = Supplier::create([
         'name' => 'Fournisseur', 'email' => 'f@test.cm', 'is_active' => true,
     ]);
 
     $payload = [
-        'supplier_id'    => $fournisseur->id,
-        'number'         => 'FA-DOUBLON',
-        'invoice_date'   => '2026-06-15',
+        'supplier_id' => $fournisseur->id,
+        'number' => 'FA-DOUBLON',
+        'invoice_date' => '2026-06-15',
         'charge_account' => '601000',
-        'label'          => 'Achat',
-        'amount_ttc'     => 5_000,
+        'label' => 'Achat',
+        'amount_ttc' => 5_000,
     ];
 
     $this->actingAs(comptable())->post(route('accounting.ledger.suppliers.store'), $payload)->assertRedirect();
@@ -378,7 +385,7 @@ test('une référence déjà saisie pour ce fournisseur est refusée', function 
         ->post(route('accounting.ledger.suppliers.store'), $payload)
         ->assertSessionHas('error');
 
-    expect(\App\Models\SupplierInvoice::count())->toBe(1);
+    expect(SupplierInvoice::count())->toBe(1);
 });
 
 // ── Analytique (classe 9) ───────────────────────────────────────────────────
@@ -408,11 +415,11 @@ test('le reflet analytique se produit depuis l’écran', function () {
         ->from(route('accounting.ledger.analytic'))
         ->post(route('accounting.ledger.analytic.mirror'), [
             'from' => '2026-06-01',
-            'to'   => '2026-06-30',
+            'to' => '2026-06-30',
         ])
         ->assertSessionHas('success');
 
-    $reflet = \App\Models\JournalEntry::where('schema', 'like', 'analytic_mirror%')->with('lines')->first();
+    $reflet = JournalEntry::where('schema', 'like', 'analytic_mirror%')->with('lines')->first();
 
     expect($reflet)->not->toBeNull();
     expect($reflet->isBalanced())->toBeTrue();
@@ -446,4 +453,92 @@ test('la comptabilité de caisse renvoie vers la comptabilité générale', func
         ->get(route('accounting.index'))
         ->assertOk()
         ->assertSee(route('accounting.ledger.index'));
+});
+
+// ── Plan de comptes & comptes tiers ──────────────────────────────────────────
+
+test('le plan de comptes retire la section centres analytiques et affiche les onglets Plan général et Tiers', function () {
+    $this->actingAs(comptable())
+        ->get(route('accounting.ledger.accounts'))
+        ->assertOk()
+        ->assertDontSee('Plan de comptes et centres analytiques')
+        ->assertDontSee('Code du centre')
+        ->assertDontSee('Code du traitement TVA')
+        ->assertSee('Créer un compte comptable')
+        ->assertSee('Plan général')
+        ->assertSee('Tiers');
+
+    $this->actingAs(comptable())
+        ->get(route('accounting.ledger.accounts', ['tab' => 'tiers']))
+        ->assertOk()
+        ->assertSee('411000')
+        ->assertSee('401000');
+});
+
+test('la création de compte valide la longueur de 3 à 8 chiffres, classe le compte et gère les comptes tiers', function () {
+    $user = comptable();
+
+    // Moins de 3 caractères -> refusé
+    $this->actingAs($user)
+        ->from(route('accounting.ledger.accounts'))
+        ->post(route('accounting.ledger.accounts.store'), [
+            'account_type' => 'general',
+            'code' => '62',
+            'label' => 'Trop court',
+            'is_postable' => '1',
+        ])
+        ->assertSessionHasErrors('code');
+
+    // Plus de 8 caractères -> refusé
+    $this->actingAs($user)
+        ->from(route('accounting.ledger.accounts'))
+        ->post(route('accounting.ledger.accounts.store'), [
+            'account_type' => 'general',
+            'code' => '628100001',
+            'label' => 'Trop long',
+            'is_postable' => '1',
+        ])
+        ->assertSessionHasErrors('code');
+
+    // Création d'un compte général (3 à 8 caractères) -> classe 6, onglet général
+    $this->actingAs($user)
+        ->post(route('accounting.ledger.accounts.store'), [
+            'account_type' => 'general',
+            'code' => '6281',
+            'label' => 'Frais de télécommunications hôtel',
+            'is_postable' => '1',
+        ])
+        ->assertRedirect(route('accounting.ledger.accounts', ['tab' => 'general']));
+
+    $general = Account::where('code', '6281')->firstOrFail();
+    expect($general->account_class)->toBe(6)
+        ->and($general->is_collective)->toBeFalse()
+        ->and($general->isThirdParty())->toBeFalse();
+
+    $this->actingAs($user)
+        ->get(route('accounting.ledger.accounts', ['tab' => 'general']))
+        ->assertOk()
+        ->assertSee('6281')
+        ->assertSee('Frais de télécommunications hôtel');
+
+    // Création d'un compte tiers (jusqu'à 8 chiffres) -> classe 4, onglet Tiers
+    $this->actingAs($user)
+        ->post(route('accounting.ledger.accounts.store'), [
+            'account_type' => 'tiers',
+            'code' => '41100008',
+            'label' => 'Client Société Télécom',
+            'is_postable' => '1',
+        ])
+        ->assertRedirect(route('accounting.ledger.accounts', ['tab' => 'tiers']));
+
+    $tiers = Account::where('code', '41100008')->firstOrFail();
+    expect($tiers->account_class)->toBe(4)
+        ->and($tiers->is_collective)->toBeTrue()
+        ->and($tiers->isThirdParty())->toBeTrue();
+
+    $this->actingAs($user)
+        ->get(route('accounting.ledger.accounts', ['tab' => 'tiers']))
+        ->assertOk()
+        ->assertSee('41100008')
+        ->assertSee('Client Société Télécom');
 });

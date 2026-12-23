@@ -20,6 +20,7 @@ use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
@@ -57,37 +58,43 @@ class LedgerController extends Controller
             'dernieres'));
     }
 
-    /** Plan de comptes. */
+    /** Plan de comptes & comptes tiers. */
     public function accounts(Request $request): View
     {
         $classe = $request->filled('classe') ? (int) $request->input('classe') : null;
+        $tab = $request->query('tab') === 'tiers' ? 'tiers' : 'general';
 
-        $comptes = Account::query()
-            ->when($classe, fn ($q) => $q->where('account_class', $classe))
+        $searchAccounts = Account::query()
             ->when($request->filled('q'), function ($q) use ($request) {
-                $terme = $request->input('q');
+                $terme = trim((string) $request->input('q'));
                 $q->where(fn ($sub) => $sub->where('code', 'like', "%{$terme}%")
                     ->orWhere('label', 'like', "%{$terme}%"));
             })
             ->orderBy('code')
-            ->get()
+            ->get();
+
+        $generalAll = $searchAccounts->filter(fn (Account $account) => ! $account->isThirdParty());
+        $tiersAccounts = $searchAccounts->filter(fn (Account $account) => $account->isThirdParty())->values();
+
+        $generalAccounts = $generalAll
+            ->when($classe !== null, fn ($c) => $c->where('account_class', $classe))
             ->groupBy('account_class');
 
-        return view('accounting.ledger.accounts', compact('comptes', 'classe'));
+        return view('accounting.ledger.accounts', [
+            'tab' => $tab,
+            'classe' => $classe,
+            'comptes' => $generalAccounts,
+            'tiersAccounts' => $tiersAccounts,
+            'generalCount' => $generalAll->count(),
+            'tiersCount' => $tiersAccounts->count(),
+        ]);
     }
 
     public function storeAccountConfiguration(Request $request): RedirectResponse
     {
-        $kind = $request->validate(['kind' => ['required', 'in:account,center,rate']])['kind'];
-        if ($kind === 'account') {
-            $data = $request->validate([
-                'code' => ['required', 'regex:/^[1-9][0-9]{1,19}$/', 'unique:accounts,code'],
-                'label' => ['required', 'string', 'max:180'],
-                'is_postable' => ['required', 'boolean'],
-                'is_collective' => ['nullable', 'boolean'],
-            ]);
-            Account::create($data + ['account_class' => (int) $data['code'][0], 'is_active' => true]);
-        } elseif ($kind === 'center') {
+        $kind = $request->input('kind', 'account');
+
+        if ($kind === 'center') {
             $data = $request->validate([
                 'code' => ['required', 'regex:/^[a-z][a-z0-9_]{0,39}$/'],
                 'label' => ['required', 'string', 'max:100'],
@@ -95,7 +102,11 @@ class LedgerController extends Controller
             DB::table('ledger_analytic_centers')->upsert(
                 [$data + ['created_at' => now(), 'updated_at' => now()]], ['code'], ['label', 'updated_at'],
             );
-        } else {
+
+            return redirect()->route('accounting.ledger.accounts')->with('success', 'Le référentiel a été mis à jour.');
+        }
+
+        if ($kind === 'rate') {
             $data = $request->validate([
                 'code' => ['required', 'regex:/^[A-Z][A-Z0-9_]{1,19}$/', 'unique:tax_rates,code'],
                 'label' => ['required', 'string', 'max:120'],
@@ -106,9 +117,41 @@ class LedgerController extends Controller
                 'ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:effective_on'],
             ]);
             TaxRate::create($data + ['is_active' => true, 'is_default' => false]);
+
+            return redirect()->route('accounting.ledger.accounts')->with('success', 'Le référentiel a été mis à jour.');
         }
 
-        return redirect()->route('accounting.ledger.accounts')->with('success', 'Le référentiel a été mis à jour.');
+        $data = $request->validate([
+            'code' => ['required', 'string', 'min:3', 'max:8', 'regex:/^[1-9][0-9]{2,7}$/', 'unique:accounts,code'],
+            'label' => ['required', 'string', 'max:180'],
+            'account_type' => ['nullable', Rule::in(['general', 'tiers'])],
+            'is_postable' => ['required', 'boolean'],
+            'is_collective' => ['nullable', 'boolean'],
+        ], [
+            'code.min' => 'Le code du compte doit contenir au moins 3 caractères.',
+            'code.max' => 'Le code du compte ne peut pas dépasser 8 caractères.',
+            'code.regex' => 'Le code du compte doit contenir entre 3 et 8 chiffres (classe 1 à 9).',
+            'code.unique' => 'Ce numéro de compte existe déjà dans le plan comptable.',
+        ]);
+
+        $isThirdParty = ($data['account_type'] ?? null) === 'tiers'
+            || (bool) ($data['is_collective'] ?? false);
+
+        $account = Account::create([
+            'code' => $data['code'],
+            'label' => trim((string) $data['label']),
+            'account_class' => (int) $data['code'][0],
+            'is_postable' => (bool) $data['is_postable'],
+            'is_collective' => $isThirdParty,
+            'is_active' => true,
+        ]);
+
+        $targetTab = $account->isThirdParty() ? 'tiers' : 'general';
+        $classLabel = Account::CLASS_LABELS[$account->account_class] ?? ('Classe '.$account->account_class);
+
+        return redirect()
+            ->route('accounting.ledger.accounts', ['tab' => $targetTab])
+            ->with('success', "Le compte {$account->code} — {$account->label} a été créé dans la classe {$account->account_class} ({$classLabel}).");
     }
 
     /** Journaux et leurs écritures. */
