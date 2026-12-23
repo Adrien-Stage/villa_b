@@ -13,6 +13,8 @@ use App\Models\RestaurantBanquet;
 use App\Models\RestaurantBuffetEntry;
 use App\Models\RestaurantCustomerOrder;
 use App\Models\ShopOrder;
+use App\Models\Supplier;
+use App\Models\SupplierInvoice;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
@@ -136,6 +138,8 @@ class ClientInvoiceLedgerHelper
             foreach (ShopOrder::query()->with(['customer', 'booking', 'pointOfSale'])->where('payment_status', 'paid')->orderByDesc('id')->limit($limitPerSource)->get() as $shop) {
                 $docs->push([
                     'edition_key' => 'shop-'.$shop->id,
+                    'kind' => 'client',
+                    'due_date' => null,
                     'number' => $shop->order_number,
                     'date' => $shop->paid_at ?? $shop->created_at,
                     'third_party' => $shop->customer?->full_name ?: ($shop->customer_name ?: 'Client boutique'),
@@ -145,6 +149,25 @@ class ClientInvoiceLedgerHelper
                     'total' => (int) $shop->total_amount,
                     'source_type' => ShopOrder::class,
                     'source_id' => (int) $shop->id,
+                ]);
+            }
+        }
+
+        if (Schema::hasTable('supplier_invoices')) {
+            foreach (SupplierInvoice::query()->with('supplier')->orderByDesc('invoice_date')->orderByDesc('id')->limit($limitPerSource)->get() as $sup) {
+                $docs->push([
+                    'edition_key' => 'sup-'.$sup->id,
+                    'kind' => 'supplier',
+                    'due_date' => $sup->due_date?->toDateString(),
+                    'number' => $sup->number,
+                    'date' => $sup->invoice_date,
+                    'third_party' => $sup->supplier?->name ?? 'Fournisseur',
+                    'customer_id' => null,
+                    'pos_label' => 'Économat',
+                    'service_label' => 'Facture fournisseur',
+                    'total' => (int) $sup->amount_ttc,
+                    'source_type' => SupplierInvoice::class,
+                    'source_id' => (int) $sup->id,
                 ]);
             }
         }
@@ -161,6 +184,8 @@ class ClientInvoiceLedgerHelper
 
                 return [
                     'edition_key' => $doc['edition_key'],
+                    'kind' => $doc['kind'] ?? 'client',
+                    'due_date' => $doc['due_date'] ?? null,
                     'number' => $doc['number'],
                     'date' => $doc['date']?->format('Y-m-d') ?? now()->toDateString(),
                     'date_fr' => $doc['date']?->format('d/m/Y') ?? '—',
@@ -400,13 +425,81 @@ class ClientInvoiceLedgerHelper
             );
         }
 
+        if (str_starts_with($editionKey, 'sup-')) {
+            $sup = SupplierInvoice::query()->with('supplier')->find((int) substr($editionKey, 4));
+            if (! $sup) {
+                return null;
+            }
+            $lines = [
+                [
+                    'account' => $sup->charge_account ?: '601000',
+                    'account_kind' => 'general',
+                    'label' => $sup->label ?: "Achat {$sup->number}",
+                    'auxiliary_type' => null,
+                    'auxiliary_id' => null,
+                    'center' => JournalEntryLine::CENTER_STORE,
+                    'debit_fcfa' => $this->fcfaValue((int) $sup->amount_ht),
+                    'credit_fcfa' => 0,
+                ],
+            ];
+            if ((int) $sup->amount_vat > 0) {
+                $lines[] = [
+                    'account' => Account::VAT_DEDUCTIBLE,
+                    'account_kind' => 'general',
+                    'label' => 'TVA récupérable',
+                    'auxiliary_type' => null,
+                    'auxiliary_id' => null,
+                    'center' => '',
+                    'debit_fcfa' => $this->fcfaValue((int) $sup->amount_vat),
+                    'credit_fcfa' => 0,
+                ];
+            }
+            $lines[] = [
+                'account' => Account::SUPPLIERS,
+                'account_kind' => 'tiers',
+                'label' => "Facture {$sup->number}",
+                'auxiliary_type' => $sup->supplier_id ? Supplier::class : null,
+                'auxiliary_id' => $sup->supplier_id,
+                'center' => '',
+                'debit_fcfa' => 0,
+                'credit_fcfa' => $this->fcfaValue((int) $sup->net_payable),
+            ];
+            if ((int) $sup->withholding_amount > 0) {
+                $lines[] = [
+                    'account' => Account::WITHHOLDING,
+                    'account_kind' => 'general',
+                    'label' => 'Retenue à la source',
+                    'auxiliary_type' => null,
+                    'auxiliary_id' => null,
+                    'center' => '',
+                    'debit_fcfa' => 0,
+                    'credit_fcfa' => $this->fcfaValue((int) $sup->withholding_amount),
+                ];
+            }
+
+            return $this->pack(
+                editionKey: $editionKey,
+                model: $sup,
+                schema: LedgerPostingService::SCHEMA_SUPPLIER_INVOICE,
+                number: $sup->number,
+                date: $sup->invoice_date?->toDateString() ?? now()->toDateString(),
+                thirdParty: $sup->supplier?->name ?? 'Fournisseur',
+                customerId: null,
+                journalCode: Journal::PURCHASES,
+                label: ($sup->supplier?->name ?? 'Fournisseur').' — '.$sup->number,
+                total: (int) $sup->amount_ttc,
+                lines: $lines,
+                dueDate: $sup->due_date?->toDateString(),
+            );
+        }
+
         return null;
     }
 
     /**
-     * Retourne les infos de lien édition pour une écriture rattachée à une facture client.
+     * Retourne les infos de lien édition pour une écriture rattachée à une facture.
      *
-     * @return array{edition_key: string, number: string, service_label: string}|null
+     * @return array{edition_key: string, number: string, service_label: string, route_type: string}|null
      */
     public function editionLinkForEntry(JournalEntry $entry): ?array
     {
@@ -419,31 +512,43 @@ class ClientInvoiceLedgerHelper
                 'edition_key' => (string) $inv->id,
                 'number' => $inv->invoice_number,
                 'service_label' => $inv->isComplementaire() ? 'Mini-bar' : 'Hébergement',
+                'route_type' => 'clients',
             ] : null,
             ReceptionSale::class => ($sale = ReceptionSale::find($entry->source_id)) ? [
                 'edition_key' => 'rec-'.$sale->id,
                 'number' => $sale->sale_number ?: ('H-#'.$sale->id),
                 'service_label' => 'POS Réception',
+                'route_type' => 'clients',
             ] : null,
             RestaurantCustomerOrder::class => ($ord = RestaurantCustomerOrder::find($entry->source_id)) ? [
                 'edition_key' => 'res-'.$ord->id,
                 'number' => $ord->invoice_number ?: ('RES-#'.$ord->id),
                 'service_label' => 'Restaurant',
+                'route_type' => 'clients',
             ] : null,
             RestaurantBuffetEntry::class => ($buf = RestaurantBuffetEntry::find($entry->source_id)) ? [
                 'edition_key' => 'buf-'.$buf->id,
                 'number' => $buf->invoice_number ?: ('BUF-#'.$buf->id),
                 'service_label' => 'Buffet',
+                'route_type' => 'clients',
             ] : null,
             RestaurantBanquet::class => ($bqt = RestaurantBanquet::find($entry->source_id)) ? [
                 'edition_key' => 'bqt-'.$bqt->id,
                 'number' => $bqt->reference,
                 'service_label' => 'Banquet',
+                'route_type' => 'clients',
             ] : null,
             ShopOrder::class => ($shop = ShopOrder::find($entry->source_id)) ? [
                 'edition_key' => 'shop-'.$shop->id,
                 'number' => $shop->order_number,
                 'service_label' => 'Boutique',
+                'route_type' => 'clients',
+            ] : null,
+            SupplierInvoice::class => ($sup = SupplierInvoice::find($entry->source_id)) ? [
+                'edition_key' => 'sup-'.$sup->id,
+                'number' => $sup->number,
+                'service_label' => 'Facture fournisseur',
+                'route_type' => 'fournisseurs',
             ] : null,
             default => null,
         };
@@ -576,6 +681,7 @@ class ClientInvoiceLedgerHelper
         string $label,
         int $total,
         array $lines,
+        ?string $dueDate = null,
     ): array {
         return [
             'edition_key' => $editionKey,
@@ -585,6 +691,7 @@ class ClientInvoiceLedgerHelper
             'canonical_schema' => $schema,
             'number' => $number,
             'date' => $date,
+            'due_date' => $dueDate,
             'third_party' => $thirdParty,
             'customer_id' => $customerId,
             'journal_code' => $journalCode,

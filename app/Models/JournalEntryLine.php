@@ -21,15 +21,18 @@ class JournalEntryLine extends Model
 {
     /** Centres d'analyse (classe 9). */
     public const CENTER_ACCOMMODATION = 'hebergement';
+
     public const CENTER_RESTAURANT = 'restaurant';
+
     public const CENTER_SHOP = 'boutique';
+
     public const CENTER_STORE = 'economat';
 
     public const CENTERS = [
         self::CENTER_ACCOMMODATION => 'Hébergement',
-        self::CENTER_RESTAURANT    => 'Restauration',
-        self::CENTER_SHOP          => 'Boutique',
-        self::CENTER_STORE         => 'Économat',
+        self::CENTER_RESTAURANT => 'Restauration',
+        self::CENTER_SHOP => 'Boutique',
+        self::CENTER_STORE => 'Économat',
     ];
 
     public static function centers(): array
@@ -42,19 +45,22 @@ class JournalEntryLine extends Model
     protected $fillable = [
         'journal_entry_id',
         'account_code',
+        'account_kind',
         'label',
         'debit',
         'credit',
         'auxiliary_type',
         'auxiliary_id',
         'analytic_center',
+        'due_date',
         'reconciliation_code',
         'reconciled_at',
     ];
 
     protected $casts = [
-        'debit'         => 'integer',
-        'credit'        => 'integer',
+        'debit' => 'integer',
+        'credit' => 'integer',
+        'due_date' => 'date',
         'reconciled_at' => 'datetime',
     ];
 
