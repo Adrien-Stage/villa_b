@@ -3,13 +3,14 @@
 namespace App\Services;
 
 use App\Models\Account;
+use App\Models\AuditLog;
 use App\Models\FiscalPeriod;
 use App\Models\FiscalYear;
 use App\Models\Journal;
 use App\Models\JournalEntry;
 use App\Models\NightAudit;
-use Illuminate\Database\Eloquent\Model;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -46,7 +47,7 @@ class LedgerService
      * Un montant se porte soit au débit, soit au crédit, jamais aux deux.
      *
      * @param  array<int, array<string, mixed>>  $lines
-     * @param  Model|null  $source   Opération à l'origine de l'écriture.
+     * @param  Model|null  $source  Opération à l'origine de l'écriture.
      * @param  string|null  $schema  Nom du schéma d'imputation appliqué.
      */
     public function post(
@@ -86,23 +87,23 @@ class LedgerService
             $normalized = $this->normalizeLines($lines);
 
             $attributes = [
-                'journal_id'       => $journal->id,
+                'journal_id' => $journal->id,
                 'fiscal_period_id' => $period->id,
-                'entry_date'       => $date->toDateString(),
-                'value_date'       => $valueDate?->toDateString(),
-                'reference'        => $reference,
-                'label'            => $label,
-                'source_type'      => $source ? $source::class : null,
-                'source_id'        => $source?->getKey(),
-                'schema'           => $schema,
-                'created_by'       => Auth::id(),
+                'entry_date' => $date->toDateString(),
+                'value_date' => $valueDate?->toDateString(),
+                'reference' => $reference,
+                'label' => $label,
+                'source_type' => $source ? $source::class : null,
+                'source_id' => $source?->getKey(),
+                'schema' => $schema,
+                'created_by' => Auth::id(),
             ];
             $entry = $source !== null && $schema !== null
                 ? JournalEntry::query()->createOrFirst([
                     'source_type' => $source::class, 'source_id' => $source->getKey(), 'schema' => $schema,
                 ], $attributes)
                 : JournalEntry::create($attributes);
-            if (!$entry->wasRecentlyCreated) {
+            if (! $entry->wasRecentlyCreated) {
                 return $entry;
             }
 
@@ -133,7 +134,7 @@ class LedgerService
             $this->requireOpenDate($period, $date);
             $entry = JournalEntry::query()->lockForUpdate()->findOrFail($entry->id);
 
-            if (!$entry->isPosted()) {
+            if (! $entry->isPosted()) {
                 throw new RuntimeException('Seule une écriture validée peut être contre-passée.');
             }
             if ($entry->isReversed() || JournalEntry::query()->where('reverses_id', $entry->id)->exists()) {
@@ -145,28 +146,28 @@ class LedgerService
             if ($date->toDateString() < $entry->entry_date->toDateString()) {
                 throw new RuntimeException("La contre-passation doit suivre la date de l'écriture d'origine.");
             }
-            $description = 'Extourne — ' . ($reason ? "{$reason} — " : '') . $entry->label;
+            $description = 'Extourne — '.($reason ? "{$reason} — " : '').$entry->label;
 
             $reversal = JournalEntry::create([
-                'journal_id'       => $entry->journal_id,
+                'journal_id' => $entry->journal_id,
                 'fiscal_period_id' => $period->id,
-                'entry_date'       => $date->toDateString(),
-                'value_date'       => ($entry->value_date ?? $entry->entry_date)->toDateString(),
-                'reference'        => $entry->reference,
-                'label'            => mb_substr($description, 0, 255),
-                'reverses_id'      => $entry->id,
-                'created_by'       => Auth::id(),
+                'entry_date' => $date->toDateString(),
+                'value_date' => ($entry->value_date ?? $entry->entry_date)->toDateString(),
+                'reference' => $entry->reference,
+                'label' => mb_substr($description, 0, 255),
+                'reverses_id' => $entry->id,
+                'created_by' => Auth::id(),
             ]);
 
             // Débits et crédits permutés : la somme des deux écritures est nulle.
             foreach ($entry->lines as $line) {
                 $reversal->lines()->create([
-                    'account_code'    => $line->account_code,
-                    'label'           => $line->label,
-                    'debit'           => $line->credit,
-                    'credit'          => $line->debit,
-                    'auxiliary_type'  => $line->auxiliary_type,
-                    'auxiliary_id'    => $line->auxiliary_id,
+                    'account_code' => $line->account_code,
+                    'label' => $line->label,
+                    'debit' => $line->credit,
+                    'credit' => $line->debit,
+                    'auxiliary_type' => $line->auxiliary_type,
+                    'auxiliary_id' => $line->auxiliary_id,
                     'analytic_center' => $line->analytic_center,
                 ]);
             }
@@ -175,6 +176,224 @@ class LedgerService
             $entry->update(['reversed_by_id' => $reversal->id]);
 
             return $reversal->load('lines');
+        });
+    }
+
+    /**
+     * Crée un brouillon modifiable (avec traçabilité) puis peut le valider.
+     *
+     * @param  array<int, array<string, mixed>>  $lines
+     */
+    public function updateDraft(
+        JournalEntry $entry,
+        string $journalCode,
+        CarbonInterface $date,
+        string $label,
+        array $lines,
+        ?string $reference = null,
+        ?CarbonInterface $valueDate = null,
+        ?Model $source = null,
+        ?string $schema = null,
+        bool $validateAfter = false,
+    ): JournalEntry {
+        if ($valueDate && $valueDate->toDateString() > $date->toDateString()) {
+            throw new RuntimeException('La date d’origine ne peut pas suivre la date comptable.');
+        }
+
+        return DB::transaction(function () use (
+            $entry, $journalCode, $date, $label, $lines, $reference, $valueDate, $source, $schema, $validateAfter
+        ) {
+            $locked = JournalEntry::query()->with('lines')->lockForUpdate()->findOrFail($entry->id);
+            if (! $locked->isDraft()) {
+                throw new RuntimeException('Seule une écriture en brouillon peut être modifiée. Utilisez la contre-passation.');
+            }
+
+            $period = $this->lockForDate($date);
+            $this->requireOpenDate($period, $date);
+
+            $journal = Journal::byCode($journalCode)
+                ?? throw new RuntimeException("Journal « {$journalCode} » introuvable.");
+            $normalized = $this->normalizeLines($lines);
+            if (count($normalized) < 2) {
+                throw new RuntimeException('Une écriture comptable doit comporter au moins deux lignes (débit et crédit).');
+            }
+
+            $before = [
+                'journal_id' => $locked->journal_id,
+                'entry_date' => $locked->entry_date?->toDateString(),
+                'reference' => $locked->reference,
+                'label' => $locked->label,
+                'total_debit' => $locked->totalDebit(),
+                'lines_count' => $locked->lines->count(),
+            ];
+
+            $editedAt = now();
+            $attributes = [
+                'journal_id' => $journal->id,
+                'fiscal_period_id' => $period->id,
+                'entry_date' => $date->toDateString(),
+                'value_date' => $valueDate?->toDateString(),
+                'reference' => $reference,
+                'label' => $label,
+                'updated_by' => Auth::id(),
+                'last_edited_at' => $editedAt,
+            ];
+            if ($source !== null) {
+                $attributes['source_type'] = $source::class;
+                $attributes['source_id'] = $source->getKey();
+                $attributes['schema'] = $schema;
+            } elseif ($schema === null && ! $locked->reverses_id) {
+                $attributes['source_type'] = null;
+                $attributes['source_id'] = null;
+                $attributes['schema'] = null;
+            }
+
+            $locked->update($attributes);
+            $locked->lines()->delete();
+            foreach ($normalized as $line) {
+                $locked->lines()->create($line);
+            }
+
+            $locked->load('lines');
+
+            AuditLog::record(
+                Auth::id(),
+                'ledger_entry_updated',
+                "Modification du brouillon {$locked->number()} ({$locked->label})",
+                'accounting',
+                [
+                    'entry_id' => $locked->id,
+                    'edited_by' => Auth::user()?->name,
+                    'edited_at' => $editedAt->toIso8601String(),
+                    'before' => $before,
+                    'after' => [
+                        'journal_code' => $journalCode,
+                        'entry_date' => $date->toDateString(),
+                        'reference' => $reference,
+                        'label' => $label,
+                        'total_debit' => $locked->totalDebit(),
+                        'lines_count' => $locked->lines->count(),
+                    ],
+                ]
+            );
+
+            if ($validateAfter) {
+                $locked->update(['posted_at' => now(), 'validated_by' => Auth::id()]);
+                AuditLog::record(
+                    Auth::id(),
+                    'ledger_entry_validated',
+                    "Validation de l'écriture {$locked->number()} ({$locked->label})",
+                    'accounting',
+                    ['entry_id' => $locked->id, 'validated_at' => now()->toIso8601String()]
+                );
+            }
+
+            return $locked->fresh(['lines', 'journal', 'createdBy', 'updatedBy', 'validatedBy']);
+        });
+    }
+
+    public function validateDraft(JournalEntry $entry): JournalEntry
+    {
+        return DB::transaction(function () use ($entry) {
+            $locked = JournalEntry::query()->with('lines')->lockForUpdate()->findOrFail($entry->id);
+            if (! $locked->isDraft()) {
+                throw new RuntimeException('Cette écriture est déjà validée.');
+            }
+
+            $period = $this->lockForDate($locked->entry_date);
+            $this->requireOpenDate($period, $locked->entry_date);
+
+            if ($locked->lines->count() < 2 || ! $locked->isBalanced() || $locked->totalDebit() <= 0) {
+                throw new RuntimeException('L’écriture doit être équilibrée avec au moins deux lignes avant validation.');
+            }
+
+            $locked->update(['posted_at' => now(), 'validated_by' => Auth::id()]);
+            AuditLog::record(
+                Auth::id(),
+                'ledger_entry_validated',
+                "Validation de l'écriture {$locked->number()} ({$locked->label})",
+                'accounting',
+                ['entry_id' => $locked->id, 'validated_at' => now()->toIso8601String()]
+            );
+
+            return $locked->fresh(['lines', 'journal', 'createdBy', 'updatedBy', 'validatedBy']);
+        });
+    }
+
+    public function deleteDraft(JournalEntry $entry): void
+    {
+        DB::transaction(function () use ($entry) {
+            $locked = JournalEntry::query()->lockForUpdate()->findOrFail($entry->id);
+            if (! $locked->isDraft()) {
+                throw new RuntimeException('Une écriture validée ne peut pas être supprimée.');
+            }
+
+            $number = $locked->number();
+            $label = $locked->label;
+            $entryId = $locked->id;
+
+            $locked->lines()->delete();
+            $locked->delete();
+
+            AuditLog::record(
+                Auth::id(),
+                'ledger_entry_deleted',
+                "Suppression du brouillon {$number} ({$label})",
+                'accounting',
+                ['entry_id' => $entryId]
+            );
+        });
+    }
+
+    /**
+     * Contre-passe une écriture validée puis ouvre un brouillon de remplacement modifiable.
+     */
+    public function reverseAndRedraft(JournalEntry $entry, CarbonInterface $date, string $reason, ClientInvoiceLedgerHelper $helper): JournalEntry
+    {
+        return DB::transaction(function () use ($entry, $date, $reason, $helper) {
+            $original = JournalEntry::query()->with(['lines', 'journal'])->findOrFail($entry->id);
+            $this->reverse($original, $date, $reason);
+
+            $source = $original->source;
+            $schema = $source !== null
+                ? $helper->availableSchemaForSource($source, ClientInvoiceLedgerHelper::MANUAL_CORRECTION_PREFIX.$original->id)
+                : null;
+
+            $lines = $original->lines->map(fn ($l) => [
+                'account' => $l->account_code,
+                'label' => $l->label,
+                'debit' => $l->debit,
+                'credit' => $l->credit,
+                'auxiliary' => $l->auxiliary,
+                'center' => $l->analytic_center,
+            ])->all();
+
+            $draft = $this->post(
+                journalCode: $original->journal?->code ?? Journal::MISC,
+                date: $date,
+                label: $original->label,
+                lines: $lines,
+                source: $source,
+                schema: $schema,
+                reference: $original->reference,
+                autoPost: false,
+                valueDate: $original->value_date,
+            );
+
+            $draft->update([
+                'updated_by' => Auth::id(),
+                'last_edited_at' => now(),
+            ]);
+
+            AuditLog::record(
+                Auth::id(),
+                'ledger_entry_created',
+                "Création du brouillon correctif {$draft->number()} après extourne de {$original->number()}",
+                'accounting',
+                ['entry_id' => $draft->id, 'replaces_entry_id' => $original->id]
+            );
+
+            return $draft->fresh('lines');
         });
     }
 
@@ -195,7 +414,7 @@ class LedgerService
     {
         return DB::transaction(function () use ($period) {
             $period = FiscalPeriod::query()->lockForUpdate()->findOrFail($period->id);
-            if (!$period->isLocked()) {
+            if (! $period->isLocked()) {
                 if ($period->entries()->whereNull('posted_at')->exists()) {
                     throw new RuntimeException('La période contient des écritures à valider ou à retirer.');
                 }
@@ -247,7 +466,7 @@ class LedgerService
             foreach ($balances as $line) {
                 $account = $this->account($line['account']);
 
-                if (!$account->isBalanceSheet()) {
+                if (! $account->isBalanceSheet()) {
                     throw new RuntimeException(
                         "Le compte {$account->code} est un compte de gestion : il ne se reprend pas en à-nouveaux."
                     );
@@ -261,7 +480,7 @@ class LedgerService
                 lines: $balances,
                 source: $year,
                 schema: 'opening_balance',
-                reference: 'AN-' . $year->starts_on->year,
+                reference: 'AN-'.$year->starts_on->year,
             );
 
             $year->update(['opening_posted_at' => now()]);
@@ -354,7 +573,7 @@ class LedgerService
 
             $account = $this->account($code);
 
-            if (!$account->is_postable) {
+            if (! $account->is_postable) {
                 throw new RuntimeException(
                     "Le compte {$code} est un compte de regroupement : il ne reçoit pas d'écriture directe.");
             }
@@ -362,12 +581,12 @@ class LedgerService
             $auxiliary = $line['auxiliary'] ?? null;
 
             $normalized[] = [
-                'account_code'    => $account->code,
-                'label'           => $line['label'] ?? null,
-                'debit'           => $debit,
-                'credit'          => $credit,
-                'auxiliary_type'  => $auxiliary instanceof Model ? $auxiliary::class : null,
-                'auxiliary_id'    => $auxiliary instanceof Model ? $auxiliary->getKey() : null,
+                'account_code' => $account->code,
+                'label' => $line['label'] ?? null,
+                'debit' => $debit,
+                'credit' => $credit,
+                'auxiliary_type' => $auxiliary instanceof Model ? $auxiliary::class : null,
+                'auxiliary_id' => $auxiliary instanceof Model ? $auxiliary->getKey() : null,
                 'analytic_center' => $line['center'] ?? null,
             ];
 

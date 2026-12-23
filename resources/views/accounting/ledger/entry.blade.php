@@ -33,8 +33,36 @@
                 @if($entry->reference) · pièce <span class="font-mono">{{ $entry->reference }}</span> @endif
                 · {{ $entry->period?->label() }}
             </p>
+            <p class="text-[11px] text-primary/50 mt-1">
+                @if($entry->createdBy)
+                    Créée par <strong>{{ $entry->createdBy->name }}</strong> le {{ $entry->created_at?->format('d/m/Y à H:i') }}
+                @endif
+                @if($entry->updatedBy && $entry->last_edited_at)
+                    · Modifiée par <strong>{{ $entry->updatedBy->name }}</strong> le {{ $entry->last_edited_at->format('d/m/Y à H:i') }}
+                @endif
+                @if($entry->validatedBy && $entry->posted_at)
+                    · Validée par <strong>{{ $entry->validatedBy->name }}</strong> le {{ $entry->posted_at->format('d/m/Y à H:i') }}
+                @endif
+            </p>
+            @if(!empty($invoiceLink))
+                <p class="text-xs text-primary/70 mt-1.5">
+                    Facture client liée :
+                    <span class="font-semibold">{{ $invoiceLink['service_label'] }}</span> —
+                    @if(app(\App\Services\PermissionResolver::class)->allows(auth()->user(), 'editions.factures.voir'))
+                        <a href="{{ route('editions.factures.show', ['type' => 'clients', 'invoice' => $invoiceLink['edition_key']]) }}"
+                           class="font-mono font-semibold text-primary underline hover:no-underline">{{ $invoiceLink['number'] }}</a>
+                    @else
+                        <span class="font-mono font-semibold">{{ $invoiceLink['number'] }}</span>
+                    @endif
+                </p>
+            @endif
         </div>
         <div class="flex flex-wrap gap-1.5 shrink-0">
+            @if($entry->isDraft())
+                <span class="inline-flex items-center px-2 py-1 rounded-lg bg-amber-50 text-amber-800 text-[11px] font-semibold">Brouillon modifiable</span>
+            @else
+                <span class="inline-flex items-center px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-semibold">Validée</span>
+            @endif
             @if($entry->isReversed())
                 <span class="inline-flex items-center px-2 py-1 rounded-lg bg-red-50 text-red-700 text-[11px]
                     font-semibold">Extournée</span>
@@ -112,10 +140,48 @@
     </div>
 @endif
 
+{{-- Actions sur brouillon --}}
+@if($entry->isDraft())
+    <div class="mb-4 rounded-xl border border-amber-200 bg-amber-50/70 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="text-xs text-amber-900">
+            <p class="font-semibold">Ce brouillon n’est pas encore validé au grand livre</p>
+            <p class="text-amber-800/90 mt-0.5">Vous pouvez le modifier autant de fois que nécessaire avec traçabilité de chaque modification avant validation.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            @if($entry->canBeEdited() && app(\App\Services\PermissionResolver::class)->allows(auth()->user(), 'accounting.ledger.entry.modifier'))
+                <a href="{{ route('accounting.ledger.entry.edit', $entry) }}"
+                   class="px-3.5 py-2 rounded-lg border border-primary/30 bg-white text-xs font-semibold text-primary hover:bg-accent/20 inline-flex items-center gap-1.5">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i> Modifier le brouillon
+                </a>
+            @endif
+            @if(app(\App\Services\PermissionResolver::class)->allows(auth()->user(), 'accounting.ledger.entry.validate'))
+                <form method="POST" action="{{ route('accounting.ledger.entry.validate', $entry) }}">
+                    @csrf
+                    <button type="submit"
+                            class="px-4 py-2 rounded-lg bg-primary text-xs font-semibold text-white hover:bg-surface-dark shadow-sm">
+                        Valider au grand livre
+                    </button>
+                </form>
+            @endif
+            @if(app(\App\Services\PermissionResolver::class)->allows(auth()->user(), 'accounting.ledger.entry.supprimer'))
+                <form method="POST" action="{{ route('accounting.ledger.entry.destroy', $entry) }}"
+                      onsubmit="return confirm('Supprimer ce brouillon ?');">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit"
+                            class="px-3 py-2 rounded-lg border border-red-200 bg-white text-xs font-semibold text-red-700 hover:bg-red-50">
+                        Supprimer
+                    </button>
+                </form>
+            @endif
+        </div>
+    </div>
+@endif
+
 {{-- Contre-passation --}}
 @if($entry->isPosted() && !$entry->isReversed() && !$entry->isReversal()
     && app(\App\Services\PermissionResolver::class)->allows(auth()->user(), 'accounting.ledger.entry.reverse'))
-    <div class="rounded-xl border border-secondary/20 bg-white p-4">
+    <div class="mb-4 rounded-xl border border-secondary/20 bg-white p-4">
         <h2 class="text-sm font-semibold text-primary mb-1">Contre-passer cette écriture</h2>
         <p class="text-xs text-primary/60 mb-3">
             La correction crée une écriture inverse à la date ouverte sélectionnée. La date d’origine reste visible.
@@ -138,9 +204,45 @@
                     transition-colors shrink-0">
                 Contre-passer
             </button>
+            @if(app(\App\Services\PermissionResolver::class)->allows(auth()->user(), 'accounting.ledger.entry.creer'))
+                <button
+                    type="submit"
+                    formaction="{{ route('accounting.ledger.entry.reverse_redraft', $entry) }}"
+                    class="px-4 py-2.5 border border-primary/30 bg-accent/15 text-primary text-xs font-semibold rounded-lg hover:bg-accent/30 transition-colors shrink-0">
+                    Contre-passer &amp; modifier en brouillon
+                </button>
+            @endif
         </form>
         @error('reason')<p class="text-xs text-red-500 mt-1.5">{{ $message }}</p>@enderror
         @error('date')<p class="text-xs text-red-500 mt-1.5">{{ $message }}</p>@enderror
+    </div>
+@endif
+
+@if(isset($auditHistory) && $auditHistory->isNotEmpty())
+    <div class="rounded-xl border border-secondary/20 bg-white overflow-hidden">
+        <div class="px-5 py-3 border-b border-secondary/15">
+            <h2 class="text-sm font-semibold text-primary">Historique de saisie et modifications</h2>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-xs">
+                <thead class="bg-accent/15 text-primary/50 uppercase tracking-wider text-[10px]">
+                    <tr>
+                        <th class="px-5 py-2 text-left font-semibold">Date &amp; Heure</th>
+                        <th class="px-3 py-2 text-left font-semibold">Utilisateur</th>
+                        <th class="px-5 py-2 text-left font-semibold">Opération</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-secondary/10">
+                    @foreach($auditHistory as $log)
+                        <tr>
+                            <td class="px-5 py-2 whitespace-nowrap tabular-nums text-primary/70">{{ $log->created_at?->format('d/m/Y H:i:s') }}</td>
+                            <td class="px-3 py-2 font-medium text-primary">{{ $log->user?->name ?? 'Système' }}</td>
+                            <td class="px-5 py-2 text-primary/75">{{ $log->action }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
     </div>
 @endif
 @endsection

@@ -3,16 +3,23 @@
 namespace App\Http\Controllers;
 
 use App\Models\Account;
+use App\Models\AuditLog;
 use App\Models\FiscalPeriod;
 use App\Models\FiscalYear;
 use App\Models\Journal;
 use App\Models\JournalEntry;
+use App\Models\JournalEntryLine;
+use App\Models\NightAudit;
+use App\Models\TaxRate;
+use App\Services\ClientInvoiceLedgerHelper;
+use App\Services\LedgerPostingService;
 use App\Services\LedgerReportService;
 use App\Services\LedgerService;
+use App\Services\NightAuditService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 /**
@@ -27,17 +34,16 @@ class LedgerController extends Controller
     public function __construct(
         private readonly LedgerService $ledger,
         private readonly LedgerReportService $reports,
-    ) {
-    }
+    ) {}
 
     /** Tableau de bord : santé du grand livre et état des périodes. */
     public function index(Request $request): View
     {
         $exercice = $this->reports->currentFiscalYear();
-        $periode  = $this->period($request, $exercice);
+        $periode = $this->period($request, $exercice);
 
         $balance = $this->reports->balance($periode['from'], $periode['to']);
-        $totaux  = $this->reports->balanceTotals($balance);
+        $totaux = $this->reports->balanceTotals($balance);
 
         // Périodes dont le délai de verrouillage est dépassé : c'est le
         // signal que l'Article 22 n'est plus respecté.
@@ -86,7 +92,7 @@ class LedgerController extends Controller
                 'code' => ['required', 'regex:/^[a-z][a-z0-9_]{0,39}$/'],
                 'label' => ['required', 'string', 'max:100'],
             ]);
-            \Illuminate\Support\Facades\DB::table('ledger_analytic_centers')->upsert(
+            DB::table('ledger_analytic_centers')->upsert(
                 [$data + ['created_at' => now(), 'updated_at' => now()]], ['code'], ['label', 'updated_at'],
             );
         } else {
@@ -99,7 +105,7 @@ class LedgerController extends Controller
                 'effective_on' => ['required', 'date_format:Y-m-d'],
                 'ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:effective_on'],
             ]);
-            \App\Models\TaxRate::create($data + ['is_active' => true, 'is_default' => false]);
+            TaxRate::create($data + ['is_active' => true, 'is_default' => false]);
         }
 
         return redirect()->route('accounting.ledger.accounts')->with('success', 'Le référentiel a été mis à jour.');
@@ -109,10 +115,10 @@ class LedgerController extends Controller
     public function journals(Request $request): View
     {
         $exercice = $this->reports->currentFiscalYear();
-        $periode  = $this->period($request, $exercice);
+        $periode = $this->period($request, $exercice);
 
         $journaux = Journal::orderBy('code')->get();
-        $journal  = $request->filled('journal')
+        $journal = $request->filled('journal')
             ? $journaux->firstWhere('id', (int) $request->input('journal'))
             : null;
 
@@ -125,13 +131,13 @@ class LedgerController extends Controller
     public function generalLedger(Request $request): View
     {
         $exercice = $this->reports->currentFiscalYear();
-        $periode  = $this->period($request, $exercice);
+        $periode = $this->period($request, $exercice);
 
         $comptes = $this->reports->movedAccounts($periode['from'], $periode['to']);
-        $code    = $request->input('compte') ?: $comptes->first()?->code;
+        $code = $request->input('compte') ?: $comptes->first()?->code;
 
-        $compte  = $code ? Account::where('code', $code)->first() : null;
-        $detail  = $compte ? $this->reports->generalLedger($compte->code, $periode['from'], $periode['to']) : null;
+        $compte = $code ? Account::where('code', $code)->first() : null;
+        $detail = $compte ? $this->reports->generalLedger($compte->code, $periode['from'], $periode['to']) : null;
 
         return view('accounting.ledger.general', compact('comptes', 'compte', 'detail', 'periode'));
     }
@@ -140,22 +146,32 @@ class LedgerController extends Controller
     public function balance(Request $request): View
     {
         $exercice = $this->reports->currentFiscalYear();
-        $periode  = $this->period($request, $exercice);
-        $classe   = $request->filled('classe') ? (int) $request->input('classe') : null;
+        $periode = $this->period($request, $exercice);
+        $classe = $request->filled('classe') ? (int) $request->input('classe') : null;
 
         $balance = $this->reports->balance($periode['from'], $periode['to'], $classe);
-        $totaux  = $this->reports->balanceTotals($balance);
+        $totaux = $this->reports->balanceTotals($balance);
 
         return view('accounting.ledger.balance', compact('balance', 'totaux', 'periode', 'classe'));
     }
 
     /** Détail d'une écriture. */
-    public function show(JournalEntry $entry): View
+    public function show(JournalEntry $entry, ClientInvoiceLedgerHelper $invoiceHelper): View
     {
-        $entry->load(['lines', 'journal', 'period', 'reverses', 'reversedBy']);
-        $centers = \App\Models\JournalEntryLine::centers();
+        $entry->load(['lines.auxiliary', 'journal', 'period', 'reverses', 'reversedBy', 'createdBy', 'updatedBy', 'validatedBy']);
+        $centers = JournalEntryLine::centers();
+        $invoiceLink = $invoiceHelper->editionLinkForEntry($entry);
+        $auditHistory = AuditLog::query()
+            ->with('user:id,name')
+            ->where('module', 'accounting')
+            ->where('event_type', 'like', 'ledger_entry_%')
+            ->orderByDesc('id')
+            ->limit(200)
+            ->get()
+            ->filter(fn (AuditLog $log) => (int) ($log->payload['entry_id'] ?? 0) === $entry->id)
+            ->values();
 
-        return view('accounting.ledger.entry', compact('entry', 'centers'));
+        return view('accounting.ledger.entry', compact('entry', 'centers', 'invoiceLink', 'auditHistory'));
     }
 
     /** Contre-passation d'une écriture. */
@@ -222,7 +238,7 @@ class LedgerController extends Controller
 
     public function nightAudits(Request $request): View
     {
-        $cloture = app(\App\Services\NightAuditService::class);
+        $cloture = app(NightAuditService::class);
 
         $jour = $request->filled('date')
             ? Carbon::parse($request->input('date'))->startOfDay()
@@ -231,7 +247,7 @@ class LedgerController extends Controller
         $apercu = $cloture->preview($jour);
         $enAttente = $cloture->pendingDays();
 
-        $historique = \App\Models\NightAudit::with('closedBy')
+        $historique = NightAudit::with('closedBy')
             ->select(['audit_date', 'closed_at', 'closed_by', 'revenue_accommodation', 'revenue_restaurant',
                 'revenue_shop', 'revenue_total', 'cash_discrepancy'])
             ->orderByDesc('audit_date')
@@ -244,12 +260,12 @@ class LedgerController extends Controller
     public function runNightAudit(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'date'  => ['required', 'date'],
+            'date' => ['required', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
         try {
-            $audit = app(\App\Services\NightAuditService::class)
+            $audit = app(NightAuditService::class)
                 ->run(Carbon::parse($validated['date']), $validated['notes'] ?? null);
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
@@ -286,7 +302,7 @@ class LedgerController extends Controller
         // Stock repris à l'économat sur l'exercice : il n'entre au grand livre
         // que par ces à-nouveaux. Les lignes de classe 3 sont proposées d'office.
         $repriseStock = $exercice
-            ? app(\App\Services\LedgerPostingService::class)->openingStockByAccount($exercice->starts_on, $exercice
+            ? app(LedgerPostingService::class)->openingStockByAccount($exercice->starts_on, $exercice
                 ->ends_on)
             : [];
 
@@ -296,23 +312,23 @@ class LedgerController extends Controller
     public function storeOpeningBalance(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'fiscal_year_id'   => ['required', 'exists:fiscal_years,id'],
-            'lines'            => ['required', 'array', 'min:1'],
-            'lines.*.account'  => ['nullable', 'string', 'exists:accounts,code'],
-            'lines.*.debit'    => ['nullable', 'numeric', 'min:0'],
-            'lines.*.credit'   => ['nullable', 'numeric', 'min:0'],
+            'fiscal_year_id' => ['required', 'exists:fiscal_years,id'],
+            'lines' => ['required', 'array', 'min:1'],
+            'lines.*.account' => ['nullable', 'string', 'exists:accounts,code'],
+            'lines.*.debit' => ['nullable', 'numeric', 'min:0'],
+            'lines.*.credit' => ['nullable', 'numeric', 'min:0'],
         ]);
 
         $exercice = FiscalYear::findOrFail($validated['fiscal_year_id']);
 
         // Montants saisis en francs, stockés en centimes.
         $lignes = collect($validated['lines'])
-            ->filter(fn ($l) => !empty($l['account']) && ((float) ($l['debit'] ?? 0) > 0 || (float) ($l['credit']
+            ->filter(fn ($l) => ! empty($l['account']) && ((float) ($l['debit'] ?? 0) > 0 || (float) ($l['credit']
                 ?? 0) > 0))
             ->map(fn ($l) => [
                 'account' => $l['account'],
-                'debit'   => (int) round((float) ($l['debit'] ?? 0) * 100),
-                'credit'  => (int) round((float) ($l['credit'] ?? 0) * 100),
+                'debit' => (int) round((float) ($l['debit'] ?? 0) * 100),
+                'credit' => (int) round((float) ($l['credit'] ?? 0) * 100),
             ])
             ->values()
             ->all();
@@ -345,21 +361,21 @@ class LedgerController extends Controller
         if ($request->filled('from') && $request->filled('to')) {
             try {
                 $from = Carbon::parse($request->input('from'))->startOfDay();
-                $to   = Carbon::parse($request->input('to'))->endOfDay();
+                $to = Carbon::parse($request->input('to'))->endOfDay();
 
                 if ($to->lt($from)) {
                     [$from, $to] = [$to->copy()->startOfDay(), $from->copy()->endOfDay()];
                 }
 
-                return ['from' => $from, 'to' => $to, 'label' => $from->format('d/m/Y') . ' – ' . $to->format('d/m/Y')];
+                return ['from' => $from, 'to' => $to, 'label' => $from->format('d/m/Y').' – '.$to->format('d/m/Y')];
             } catch (\Throwable) {
                 // Retombe sur l'exercice.
             }
         }
 
         $from = $exercice?->starts_on->copy()->startOfDay() ?? now()->startOfYear();
-        $to   = $exercice?->ends_on->copy()->endOfDay() ?? now()->endOfYear();
+        $to = $exercice?->ends_on->copy()->endOfDay() ?? now()->endOfYear();
 
-        return ['from' => $from, 'to' => $to, 'label' => $exercice?->label ?? 'Exercice ' . now()->year];
+        return ['from' => $from, 'to' => $to, 'label' => $exercice?->label ?? 'Exercice '.now()->year];
     }
 }
