@@ -71,18 +71,31 @@
 
 @include('accounting.ledger.partials.nav')
 
-<div class="flex flex-wrap gap-1.5 mb-4">
-    <a href="{{ route('accounting.ledger.journals') }}"
+@php
+    $dateRangeParams = array_filter([
+        'from' => request('from'),
+        'to' => request('to'),
+    ]);
+@endphp
+
+<div class="flex flex-wrap items-center gap-1.5 mb-4">
+    <a href="{{ route('accounting.ledger.journals', $dateRangeParams) }}"
        class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors {{ !$journal ? 'bg-primary text-white' : 'bg-white border border-secondary/25 text-primary/60 hover:text-primary' }}">
         Tous
     </a>
     @foreach($journaux as $j)
-        <a href="{{ route('accounting.ledger.journals', ['journal' => $j->id]) }}"
+        <a href="{{ route('accounting.ledger.journals', array_merge($dateRangeParams, ['journal' => $j->id])) }}"
            class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors {{ $journal?->id === $j->id ? 'bg-primary text-white' : 'bg-white border border-secondary/25 text-primary/60 hover:text-primary' }}"
            title="{{ $j->label }}">
             <span class="font-mono">{{ $j->code }}</span>
         </a>
     @endforeach
+    @if($dateRangeParams !== [])
+        <a href="{{ route('accounting.ledger.journals', array_filter(['journal' => $journal?->id])) }}"
+           class="ml-auto px-3 py-1.5 rounded-lg text-xs font-medium border border-secondary/25 bg-accent/15 text-primary/75 hover:text-primary hover:bg-accent/30 transition-colors">
+            Tout l’exercice
+        </a>
+    @endif
 </div>
 
 <x-table

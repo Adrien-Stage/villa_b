@@ -360,6 +360,48 @@ test('une période appartenant à un exercice clos ne peut pas être déverrouil
     expect($periode->fresh()->isLocked())->toBeTrue();
 });
 
+test('cliquer sur un mois déverrouillé depuis les périodes redirige vers les écritures de ce mois uniquement', function () {
+    $mayEntry = ecritureType(Carbon::parse('2026-05-12'));
+    $juneEntry = app(LedgerService::class)->post(
+        Journal::SALES,
+        Carbon::parse('2026-06-18'),
+        'Vente spécifique juin 2026',
+        [
+            ['account' => Account::CLIENTS, 'debit' => 250_000],
+            ['account' => Account::REVENUE_ACCOMMODATION, 'credit' => 250_000],
+        ],
+    );
+
+    $mayPeriod = $mayEntry->period;
+    $junePeriod = $juneEntry->period;
+    $accountant = comptable();
+
+    app(LedgerService::class)->lockPeriod($mayPeriod);
+
+    $juneUrl = route('accounting.ledger.journals', [
+        'from' => $junePeriod->starts_on->toDateString(),
+        'to' => $junePeriod->ends_on->toDateString(),
+    ]);
+    $mayUrl = route('accounting.ledger.journals', [
+        'from' => $mayPeriod->starts_on->toDateString(),
+        'to' => $mayPeriod->ends_on->toDateString(),
+    ]);
+
+    $this->actingAs($accountant)
+        ->get(route('accounting.ledger.periods'))
+        ->assertOk()
+        ->assertSee($juneUrl)
+        ->assertDontSee($mayUrl);
+
+    $this->actingAs($accountant)
+        ->get($juneUrl)
+        ->assertOk()
+        ->assertSee('01/06/2026 – 30/06/2026')
+        ->assertSee('Vente spécifique juin 2026')
+        ->assertDontSee($mayEntry->label)
+        ->assertSee('Tout l’exercice');
+});
+
 // ── À-nouveaux ──────────────────────────────────────────────────────────────
 
 test('la reprise des à-nouveaux enregistre une écriture équilibrée', function () {
