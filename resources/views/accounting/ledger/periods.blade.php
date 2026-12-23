@@ -104,32 +104,55 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-px bg-secondary/10">
             @foreach($exercice->periods->sortBy('starts_on') as $p)
+                @php
+                    $isOpenPeriod = ! $exercice->isClosed() && ! $p->isLocked();
+                    $periodEntriesUrl = $isOpenPeriod
+                        ? route('accounting.ledger.journals', [
+                            'from' => $p->starts_on->toDateString(),
+                            'to' => $p->ends_on->toDateString(),
+                        ])
+                        : null;
+                @endphp
                 <div class="bg-white px-4 py-3 flex items-center justify-between gap-3">
-                    <div class="min-w-0">
-                        <p class="text-xs font-semibold text-primary">{{ $p->label() }}</p>
-                        <p class="text-[10px] text-primary/45">
-                            @if($exercice->isClosed())
-                                Exercice clos — archive définitive
-                            @elseif($p->isLocked())
-                                Verrouillée le {{ $p->locked_at?->format('d/m/Y') }}
-                                @if($p->lockedBy) par {{ $p->lockedBy->name }} @endif
-                            @elseif($p->wasUnlocked())
-                                <span class="text-amber-800 font-semibold">
-                                    Déverrouillée le {{ $p->unlocked_at?->format('d/m/Y à H:i') }}
-                                    @if($p->unlockedBy) par {{ $p->unlockedBy->name }} @endif
-                                </span>
-                                @if($p->unlock_reason)
-                                    <span class="block text-[10px] text-amber-700/90 truncate" title="{{ $p->unlock_reason }}">
-                                        Motif : {{ $p->unlock_reason }}
+                    @if($periodEntriesUrl)
+                        <a href="{{ $periodEntriesUrl }}"
+                           title="Consulter les écritures de {{ $p->label() }}"
+                           class="group min-w-0 flex-1 block -m-1.5 p-1.5 rounded-lg hover:bg-accent/15 transition-colors">
+                            <p class="text-xs font-semibold text-primary group-hover:underline inline-flex items-center gap-1">
+                                <span>{{ $p->label() }}</span>
+                                <i data-lucide="arrow-up-right" class="w-3 h-3 text-primary/45 group-hover:text-primary"></i>
+                            </p>
+                            <p class="text-[10px] text-primary/45">
+                                @if($p->wasUnlocked())
+                                    <span class="text-amber-800 font-semibold">
+                                        Déverrouillée le {{ $p->unlocked_at?->format('d/m/Y à H:i') }}
+                                        @if($p->unlockedBy) par {{ $p->unlockedBy->name }} @endif
                                     </span>
+                                    @if($p->unlock_reason)
+                                        <span class="block text-[10px] text-amber-700/90 truncate" title="{{ $p->unlock_reason }}">
+                                            Motif : {{ $p->unlock_reason }}
+                                        </span>
+                                    @endif
+                                @elseif($p->isOverdue())
+                                    <span class="text-amber-700 font-semibold">À verrouiller depuis le {{ $p->lockDeadline()->format('d/m/Y') }}</span>
+                                @else
+                                    Ouverte — délai au {{ $p->lockDeadline()->format('d/m/Y') }}
                                 @endif
-                            @elseif($p->isOverdue())
-                                <span class="text-amber-700 font-semibold">À verrouiller depuis le {{ $p->lockDeadline()->format('d/m/Y') }}</span>
-                            @else
-                                Ouverte — délai au {{ $p->lockDeadline()->format('d/m/Y') }}
-                            @endif
-                        </p>
-                    </div>
+                            </p>
+                        </a>
+                    @else
+                        <div class="min-w-0 flex-1">
+                            <p class="text-xs font-semibold text-primary">{{ $p->label() }}</p>
+                            <p class="text-[10px] text-primary/45">
+                                @if($exercice->isClosed())
+                                    Exercice clos — archive définitive
+                                @else
+                                    Verrouillée le {{ $p->locked_at?->format('d/m/Y') }}
+                                    @if($p->lockedBy) par {{ $p->lockedBy->name }} @endif
+                                @endif
+                            </p>
+                        </div>
+                    @endif
 
                     @if($exercice->isClosed())
                         <i data-lucide="lock" class="w-4 h-4 text-primary/30 shrink-0" title="Exercice clos"></i>
