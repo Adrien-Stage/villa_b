@@ -84,14 +84,15 @@ class ClientInvoiceLedgerHelper
         }
 
         if (Schema::hasTable('restaurant_customer_orders')) {
-            foreach (RestaurantCustomerOrder::query()->with(['pointOfSale', 'booking'])->where('payment_status', 'paid')->orderByDesc('id')->limit($limitPerSource)->get() as $ord) {
+            foreach (RestaurantCustomerOrder::query()->with(['booking'])->where('payment_status', 'paid')->orderByDesc('id')->limit($limitPerSource)->get() as $ord) {
+                $ordPos = $ord->point_of_sale_id ? $points->get($ord->point_of_sale_id) : null;
                 $docs->push([
                     'edition_key' => 'res-'.$ord->id,
                     'number' => $ord->invoice_number ?: ('RES-#'.$ord->id),
                     'date' => $ord->paid_at ?? $ord->placed_at ?? $ord->created_at,
                     'third_party' => $ord->customer_name ?: ($ord->table_number ? "Table {$ord->table_number}" : 'Client restaurant'),
                     'customer_id' => $ord->booking?->customer_id,
-                    'pos_label' => ($ord->pointOfSale ?? $restoPos)?->name ?? 'Restaurant',
+                    'pos_label' => ($ordPos ?? $restoPos)?->name ?? 'Restaurant',
                     'service_label' => 'Restaurant',
                     'total' => (int) ($ord->amount_paid ?: $ord->total_amount),
                     'source_type' => RestaurantCustomerOrder::class,
@@ -101,14 +102,15 @@ class ClientInvoiceLedgerHelper
         }
 
         if (Schema::hasTable('restaurant_buffet_entries')) {
-            foreach (RestaurantBuffetEntry::query()->with(['pointOfSale', 'booking'])->where('payment_method', '!=', 'room_charge')->where('amount', '>', 0)->orderByDesc('id')->limit($limitPerSource)->get() as $buf) {
+            foreach (RestaurantBuffetEntry::query()->with(['booking'])->where('payment_method', '!=', 'room_charge')->where('amount', '>', 0)->orderByDesc('id')->limit($limitPerSource)->get() as $buf) {
+                $bufPos = $buf->point_of_sale_id ? $points->get($buf->point_of_sale_id) : null;
                 $docs->push([
                     'edition_key' => 'buf-'.$buf->id,
                     'number' => $buf->invoice_number ?: ('BUF-#'.$buf->id),
                     'date' => $buf->created_at,
                     'third_party' => 'Client buffet',
                     'customer_id' => $buf->booking?->customer_id,
-                    'pos_label' => ($buf->pointOfSale ?? $restoPos)?->name ?? 'Restaurant',
+                    'pos_label' => ($bufPos ?? $restoPos)?->name ?? 'Restaurant',
                     'service_label' => 'Buffet',
                     'total' => (int) $buf->amount,
                     'source_type' => RestaurantBuffetEntry::class,
@@ -118,14 +120,15 @@ class ClientInvoiceLedgerHelper
         }
 
         if (Schema::hasTable('restaurant_banquets')) {
-            foreach (RestaurantBanquet::query()->with(['customer', 'pointOfSale'])->orderByDesc('id')->limit($limitPerSource)->get() as $bqt) {
+            foreach (RestaurantBanquet::query()->with(['customer'])->orderByDesc('id')->limit($limitPerSource)->get() as $bqt) {
+                $bqtPos = $bqt->point_of_sale_id ? $points->get($bqt->point_of_sale_id) : null;
                 $docs->push([
                     'edition_key' => 'bqt-'.$bqt->id,
                     'number' => $bqt->reference,
                     'date' => $bqt->event_date ?? $bqt->created_at,
                     'third_party' => $bqt->client_name ?: ($bqt->customer?->full_name ?? $bqt->title),
                     'customer_id' => $bqt->customer_id,
-                    'pos_label' => ($banquetPos ?? $bqt->pointOfSale)?->name ?? 'Banquets',
+                    'pos_label' => ($banquetPos ?? $bqtPos)?->name ?? 'Banquets',
                     'service_label' => 'Banquet',
                     'total' => (int) $bqt->total_amount,
                     'source_type' => RestaurantBanquet::class,
