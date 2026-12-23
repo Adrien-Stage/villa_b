@@ -14,6 +14,7 @@ use App\Models\RestaurantBuffetEntry;
 use App\Models\RestaurantCustomerOrder;
 use App\Models\ShopOrder;
 use App\Models\SupplierInvoice;
+use App\Services\ClientInvoiceLedgerHelper;
 use App\Services\SupplierSettlement;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -138,10 +139,16 @@ class InvoiceEditionsController extends Controller
                 $pdfAvailable = $facture->pdf_path !== null
                     && Storage::disk(config('filesystems.default'))->exists($facture->pdf_path);
 
+                $linkedEntry = Schema::hasTable('journal_entries')
+                    ? app(ClientInvoiceLedgerHelper::class)->activeEntryForSource(Invoice::class, $facture->id)
+                    : null;
+
                 return view('editions.invoices.show', [
                     'type' => $type,
                     'invoice' => $facture,
                     'posDocument' => null,
+                    'editionKey' => (string) $facture->id,
+                    'linkedEntry' => $linkedEntry,
                     'status' => self::CUSTOMER_STATUSES[$facture->status] ?? $facture->status,
                     'service' => $facture->isComplementaire() ? 'Mini-bar' : 'Hébergement',
                     'posLabel' => $facture->isComplementaire() ? 'Mini-bar' : 'Hôtel / Hébergement',
@@ -155,11 +162,18 @@ class InvoiceEditionsController extends Controller
             }
 
             $posDocument = $this->resolvePosDocument($invoice);
+            $helper = app(ClientInvoiceLedgerHelper::class);
+            $resolvedPos = Schema::hasTable('journal_entries') ? $helper->resolveForLedger($invoice) : null;
+            $linkedEntry = $resolvedPos
+                ? $helper->activeEntryForSource($resolvedPos['source_type'], $resolvedPos['source_id'])
+                : null;
 
             return view('editions.invoices.show', [
                 'type' => $type,
                 'invoice' => null,
                 'posDocument' => $posDocument,
+                'editionKey' => $invoice,
+                'linkedEntry' => $linkedEntry,
                 'status' => $posDocument['status_label'],
                 'service' => $posDocument['service_label'],
                 'posLabel' => $posDocument['pos_label'],

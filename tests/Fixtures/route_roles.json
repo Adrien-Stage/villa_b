@@ -133,7 +133,39 @@
   "manager",
   "support"
  ],
+ "accounting.ledger.entry.create": [
+  "accountant",
+  "finance_manager"
+ ],
+ "accounting.ledger.entry.destroy": [
+  "accountant",
+  "finance_manager"
+ ],
+ "accounting.ledger.entry.edit": [
+  "accountant",
+  "finance_manager"
+ ],
+ "accounting.ledger.entry.invoice_preset": [
+  "accountant",
+  "finance_manager"
+ ],
  "accounting.ledger.entry.reverse": [
+  "accountant",
+  "finance_manager"
+ ],
+ "accounting.ledger.entry.reverse_redraft": [
+  "accountant",
+  "finance_manager"
+ ],
+ "accounting.ledger.entry.store": [
+  "accountant",
+  "finance_manager"
+ ],
+ "accounting.ledger.entry.update": [
+  "accountant",
+  "finance_manager"
+ ],
+ "accounting.ledger.entry.validate": [
   "accountant",
   "finance_manager"
  ],
