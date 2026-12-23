@@ -260,6 +260,10 @@
   "accountant",
   "finance_manager"
  ],
+ "accounting.ledger.periods.unlock": [
+  "accountant",
+  "finance_manager"
+ ],
  "accounting.ledger.reconcile": [
   "accountant",
   "finance_manager"

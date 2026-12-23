@@ -2,10 +2,10 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 
 /**
@@ -26,17 +26,36 @@ class FiscalPeriod extends Model
         'ends_on',
         'locked_at',
         'locked_by',
+        'unlocked_at',
+        'unlocked_by',
+        'unlock_reason',
     ];
 
     protected $casts = [
         'starts_on' => 'date',
-        'ends_on'   => 'date',
+        'ends_on' => 'date',
         'locked_at' => 'datetime',
+        'unlocked_at' => 'datetime',
     ];
 
     public function fiscalYear(): BelongsTo
     {
         return $this->belongsTo(FiscalYear::class);
+    }
+
+    public function lockedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'locked_by');
+    }
+
+    public function unlockedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'unlocked_by');
+    }
+
+    public function wasUnlocked(): bool
+    {
+        return $this->unlocked_at !== null;
     }
 
     public function entries(): HasMany
@@ -58,7 +77,7 @@ class FiscalPeriod extends Model
     /** La période est ouverte alors que son délai de verrouillage est dépassé. */
     public function isOverdue(): bool
     {
-        return !$this->isLocked() && now()->greaterThan($this->lockDeadline());
+        return ! $this->isLocked() && now()->greaterThan($this->lockDeadline());
     }
 
     /** Période couvrant une date donnée. */

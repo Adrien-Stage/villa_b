@@ -202,6 +202,7 @@ class PermissionLabels
         'accounting.ledger.opening.creer' => ['À-nouveaux', 'Saisir'],
         'accounting.ledger.periods' => ['Périodes comptables', 'Consulter'],
         'accounting.ledger.periods.lock' => ['Périodes comptables', 'Clôturer'],
+        'accounting.ledger.periods.unlock' => ['Périodes comptables', 'Déverrouiller (cut-off / contre-passation)'],
         'accounting.ledger.reconcile' => ['Lettrage', 'Consulter'],
         'accounting.ledger.reconcile.auto' => ['Lettrage', 'Lettrer automatiquement'],
         'accounting.ledger.reconcile.undo' => ['Lettrage', 'Délettrer'],
@@ -710,7 +711,7 @@ class PermissionLabels
     public static function complet(string $droit): string
     {
         return isset(self::LIBELLES[$droit])
-            ? self::LIBELLES[$droit][0] . ' — ' . self::LIBELLES[$droit][1]
+            ? self::LIBELLES[$droit][0].' — '.self::LIBELLES[$droit][1]
             : $droit;
     }
 
@@ -810,7 +811,7 @@ class PermissionLabels
      * Droits rangés par service puis par écran, dans l'ordre des services.
      *
      * @param  iterable<string>  $droits
-     * @return array<string, array<string, list<string>>>  service => écran => droits
+     * @return array<string, array<string, list<string>>> service => écran => droits
      */
     public static function ranger(iterable $droits): array
     {

@@ -245,7 +245,9 @@ class LedgerController extends Controller
     /** Exercices et état de verrouillage de leurs périodes. */
     public function periods(): View
     {
-        $exercices = FiscalYear::with('periods')->orderByDesc('starts_on')->get();
+        $exercices = FiscalYear::with(['periods.lockedBy:id,name', 'periods.unlockedBy:id,name'])
+            ->orderByDesc('starts_on')
+            ->get();
 
         return view('accounting.ledger.periods', compact('exercices'));
     }
@@ -276,6 +278,25 @@ class LedgerController extends Controller
         }
 
         return back()->with('success', "La période {$period->label()} est verrouillée. Toute correction passera désormais par une contre-passation.");
+    }
+
+    /** Déverrouille exceptionnellement une période (exclusivement comptable, pour contre-passation / cut-off). */
+    public function unlockPeriod(Request $request, FiscalPeriod $period): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:255'],
+        ], [
+            'reason.required' => 'Un motif est obligatoire pour déverrouiller une période verrouillée.',
+            'reason.min' => 'Le motif de déverrouillage doit contenir au moins 5 caractères.',
+        ]);
+
+        try {
+            $unlocked = $this->ledger->unlockPeriod($period, $validated['reason']);
+        } catch (\RuntimeException $error) {
+            return back()->with('error', $error->getMessage());
+        }
+
+        return back()->with('success', "La période {$unlocked->label()} a été déverrouillée pour contre-passation. Pensez à la reverrouiller après régularisation.");
     }
 
     // ── Clôture journalière (night audit) ───────────────────────────────────
