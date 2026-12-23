@@ -452,6 +452,55 @@ class LedgerService
         });
     }
 
+    /**
+     * Déverrouille exceptionnellement une période mensuelle (exercice encore ouvert)
+     * pour y passer une contre-passation dans le respect du cut-off comptable.
+     */
+    public function unlockPeriod(FiscalPeriod $period, string $reason): FiscalPeriod
+    {
+        $cleanReason = trim($reason);
+        if (mb_strlen($cleanReason) < 5) {
+            throw new RuntimeException('Un motif d’au moins 5 caractères est obligatoire pour déverrouiller une période.');
+        }
+
+        return DB::transaction(function () use ($period, $cleanReason) {
+            $period = FiscalPeriod::query()->with('fiscalYear')->lockForUpdate()->findOrFail($period->id);
+
+            if ($period->fiscalYear?->isClosed()) {
+                throw new RuntimeException("L’exercice {$period->fiscalYear->label} est définitivement clos : ses périodes ne peuvent plus être déverrouillées.");
+            }
+
+            if ($period->locked_at === null) {
+                throw new RuntimeException("La période {$period->label()} est déjà ouverte.");
+            }
+
+            $unlockedAt = now();
+            $period->update([
+                'locked_at' => null,
+                'locked_by' => null,
+                'unlocked_at' => $unlockedAt,
+                'unlocked_by' => Auth::id(),
+                'unlock_reason' => $cleanReason,
+            ]);
+
+            AuditLog::record(
+                Auth::id(),
+                'ledger_period_unlocked',
+                "Déverrouillage exceptionnel de la période {$period->label()} — {$cleanReason}",
+                'accounting',
+                [
+                    'fiscal_period_id' => $period->id,
+                    'fiscal_year_id' => $period->fiscal_year_id,
+                    'reason' => $cleanReason,
+                    'unlocked_by_name' => Auth::user()?->name,
+                    'unlocked_at' => $unlockedAt->toIso8601String(),
+                ]
+            );
+
+            return $period->fresh(['fiscalYear', 'unlockedBy']);
+        });
+    }
+
     /** Verrou commun aux écritures et à la clôture, à prendre dans une transaction. */
     public function lockForDate(CarbonInterface $date): FiscalPeriod
     {

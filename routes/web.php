@@ -1138,6 +1138,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/fiscalite', [$fiscal, 'store'])->name('fiscal.store');
             Route::get('/fiscalite/pieces/{event}', [$fiscal, 'export'])->whereNumber('event')->name('fiscal.export');
             Route::post('/periodes/{period}/verrouiller', [$l, 'lockPeriod'])->name('periods.lock');
+            Route::post('/periodes/{period}/deverrouiller', [$l, 'unlockPeriod'])->name('periods.unlock');
 
             // Reprise des à-nouveaux — déclarée avant /ecritures/{entry}.
             Route::get('/a-nouveaux', [$l, 'openingBalance'])->name('opening');

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Account;
+use App\Models\AuditLog;
 use App\Models\FiscalYear;
 use App\Models\Journal;
 use App\Models\JournalEntry;
@@ -238,6 +239,125 @@ test('un exercice s’ouvre avec ses douze périodes', function () {
     $exercice = FiscalYear::where('label', 'Exercice 2027')->first();
     expect($exercice)->not->toBeNull();
     expect($exercice->periods()->count())->toBe(12);
+});
+
+test('seul le comptable voit le bouton et peut déverrouiller une période verrouillée', function () {
+    $entry = ecritureType();
+    $periode = $entry->period;
+    $accountant = comptable();
+    app(LedgerService::class)->lockPeriod($periode);
+
+    $this->actingAs($accountant)
+        ->get(route('accounting.ledger.periods'))
+        ->assertOk()
+        ->assertSee('Déverrouiller');
+
+    foreach (['manager', 'controller', 'admin'] as $roleSlug) {
+        $role = Role::firstOrCreate(['slug' => $roleSlug], ['name' => ucfirst($roleSlug)]);
+        $user = User::factory()->create(['role' => $roleSlug, 'is_active' => true]);
+        $user->roles()->sync([$role->id]);
+
+        if (in_array($roleSlug, ['manager', 'admin'], true)) {
+            $this->actingAs($user)
+                ->get(route('accounting.ledger.periods'))
+                ->assertOk()
+                ->assertDontSee('Confirmer le déverrouillage');
+        } else {
+            $this->actingAs($user)
+                ->getJson(route('accounting.ledger.periods'))
+                ->assertForbidden();
+        }
+
+        $this->actingAs($user)
+            ->postJson(route('accounting.ledger.periods.unlock', $periode), [
+                'reason' => 'Tentative non autorisée',
+            ])
+            ->assertForbidden();
+    }
+
+    expect($periode->fresh()->isLocked())->toBeTrue();
+});
+
+test('le comptable déverrouille une période avec motif pour passer une contre-passation cut-off puis la reverrouille', function () {
+    $entry = ecritureType(Carbon::parse('2026-06-10'));
+    $periode = $entry->period;
+    $accountant = comptable();
+    app(LedgerService::class)->lockPeriod($periode);
+
+    // Tant que la période est verrouillée, une contre-passation datée dans la période est refusée
+    $this->actingAs($accountant)
+        ->from(route('accounting.ledger.entry', $entry))
+        ->post(route('accounting.ledger.entry.reverse', $entry), [
+            'date' => '2026-06-15',
+            'reason' => 'Contre-passation sur période verrouillée',
+        ])
+        ->assertSessionHas('error');
+
+    // Motif trop court -> refusé
+    $this->actingAs($accountant)
+        ->from(route('accounting.ledger.periods'))
+        ->post(route('accounting.ledger.periods.unlock', $periode), [
+            'reason' => 'ok',
+        ])
+        ->assertSessionHasErrors('reason');
+
+    // Déverrouillage exceptionnel par le comptable
+    $this->actingAs($accountant)
+        ->post(route('accounting.ledger.periods.unlock', $periode), [
+            'reason' => 'Contre-passation cut-off — régularisation juin 2026',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $periode->refresh();
+    expect($periode->isLocked())->toBeFalse()
+        ->and($periode->unlocked_at)->not->toBeNull()
+        ->and($periode->unlocked_by)->toBe($accountant->id)
+        ->and($periode->unlock_reason)->toBe('Contre-passation cut-off — régularisation juin 2026');
+
+    expect(AuditLog::where('event_type', 'ledger_period_unlocked')->count())->toBe(1);
+
+    // La contre-passation cut-off datée du 15/06/2026 passe désormais
+    $this->actingAs($accountant)
+        ->post(route('accounting.ledger.entry.reverse', $entry), [
+            'date' => '2026-06-15',
+            'reason' => 'Cut-off juin 2026',
+        ])
+        ->assertRedirect();
+
+    expect($entry->fresh()->isReversed())->toBeTrue();
+
+    // Reverrouillage après régularisation
+    $this->actingAs($accountant)
+        ->post(route('accounting.ledger.periods.lock', $periode))
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect($periode->fresh()->isLocked())->toBeTrue();
+});
+
+test('une période appartenant à un exercice clos ne peut pas être déverrouillée', function () {
+    $entry = ecritureType(Carbon::parse('2026-06-10'));
+    $periode = $entry->period;
+    $accountant = comptable();
+
+    app(LedgerService::class)->lockPeriod($periode);
+    $periode->fiscalYear->update(['closed_at' => now()]);
+
+    $this->actingAs($accountant)
+        ->get(route('accounting.ledger.periods'))
+        ->assertOk()
+        ->assertSee('Exercice clos — archive définitive')
+        ->assertDontSee('Confirmer le déverrouillage');
+
+    $this->actingAs($accountant)
+        ->from(route('accounting.ledger.periods'))
+        ->post(route('accounting.ledger.periods.unlock', $periode), [
+            'reason' => 'Tentative sur exercice clos',
+        ])
+        ->assertSessionHas('error');
+
+    expect($periode->fresh()->isLocked())->toBeTrue();
 });
 
 // ── À-nouveaux ──────────────────────────────────────────────────────────────
